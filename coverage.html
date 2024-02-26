@@ -1,0 +1,3425 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>v2: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/n-r-w/testdock/v2/close_timeout.go (87.8%)</option>
+				
+				<option value="file1">github.com/n-r-w/testdock/v2/db.go (87.5%)</option>
+				
+				<option value="file2">github.com/n-r-w/testdock/v2/docker.go (79.6%)</option>
+				
+				<option value="file3">github.com/n-r-w/testdock/v2/migrate.go (83.6%)</option>
+				
+				<option value="file4">github.com/n-r-w/testdock/v2/mongodb.go (81.1%)</option>
+				
+				<option value="file5">github.com/n-r-w/testdock/v2/mongodbv2.go (79.5%)</option>
+				
+				<option value="file6">github.com/n-r-w/testdock/v2/mysql.go (87.5%)</option>
+				
+				<option value="file7">github.com/n-r-w/testdock/v2/options.go (81.0%)</option>
+				
+				<option value="file8">github.com/n-r-w/testdock/v2/postgresql.go (77.8%)</option>
+				
+				<option value="file9">github.com/n-r-w/testdock/v2/postgresql_retry.go (95.2%)</option>
+				
+				<option value="file10">github.com/n-r-w/testdock/v2/postgresql_shared_template.go (82.6%)</option>
+				
+				<option value="file11">github.com/n-r-w/testdock/v2/postgresql_template.go (87.5%)</option>
+				
+				<option value="file12">github.com/n-r-w/testdock/v2/postgresql_template_fingerprint.go (93.9%)</option>
+				
+				<option value="file13">github.com/n-r-w/testdock/v2/postgresql_versioned_templates.go (86.0%)</option>
+				
+				<option value="file14">github.com/n-r-w/testdock/v2/rollback.go (92.3%)</option>
+				
+				<option value="file15">github.com/n-r-w/testdock/v2/sql.go (86.5%)</option>
+				
+				<option value="file16">github.com/n-r-w/testdock/v2/url.go (93.9%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package testdock
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "runtime/pprof"
+        "strings"
+        "time"
+)
+
+// goroutineProfileDebug selects panic-style stack output for the goroutine profile.
+const goroutineProfileDebug = 2
+
+// pgxPoolCloseStats contains pgxpool statistics that explain a close timeout.
+type pgxPoolCloseStats struct {
+        AcquiredConns     int32
+        IdleConns         int32
+        TotalConns        int32
+        ConstructingConns int32
+        MaxConns          int32
+}
+
+// closeTimeoutDiagnostics contains fields printed when a returned resource close times out.
+type closeTimeoutDiagnostics struct {
+        TestName      string
+        Resource      string
+        RedactedDSN   string
+        DatabaseName  string
+        Timeout       time.Duration
+        PgxStats      *pgxPoolCloseStats
+        GoroutineDump string
+}
+
+// closeResourceWithTimeout closes a returned resource with a bounded wait.
+func closeResourceWithTimeout(timeout time.Duration, closeResource func() error, diagnostics func() string) error <span class="cov8" title="1">{
+        done := make(chan struct{})
+        go func() </span><span class="cov8" title="1">{
+                _ = closeResource()
+                close(done)
+        }</span>()
+
+        <span class="cov8" title="1">timer := time.NewTimer(timeout)
+        defer timer.Stop()
+
+        select </span>{
+        case &lt;-done:<span class="cov8" title="1">
+                return nil</span>
+        case &lt;-timer.C:<span class="cov8" title="1">
+                message := fmt.Sprintf("close timed out after %s", timeout)
+                if diagnostics != nil </span><span class="cov8" title="1">{
+                        if details := diagnostics(); details != "" </span><span class="cov8" title="1">{
+                                message += "\n" + details
+                        }</span>
+                }
+                <span class="cov8" title="1">return errors.New(message)</span>
+        }
+}
+
+// disconnectWithTimeout disconnects a returned client with a timeout-aware context.
+func disconnectWithTimeout(timeout time.Duration, disconnect func(context.Context) error) error <span class="cov8" title="1">{
+        ctx, cancel := context.WithTimeout(context.Background(), timeout)
+        defer cancel()
+
+        err := disconnect(ctx)
+        if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) </span><span class="cov0" title="0">{
+                return fmt.Errorf("close timed out after %s", timeout)
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// formatCloseTimeoutDiagnostics formats close timeout diagnostics.
+func formatCloseTimeoutDiagnostics(d closeTimeoutDiagnostics) string <span class="cov8" title="1">{
+        lines := []string{
+                "test: " + d.TestName,
+                "resource: " + d.Resource,
+                "dsn: " + d.RedactedDSN,
+                "database: " + d.DatabaseName,
+                "timeout: " + d.Timeout.String(),
+        }
+
+        if d.PgxStats != nil </span><span class="cov8" title="1">{
+                lines = append(lines,
+                        fmt.Sprintf("acquired_conns: %d", d.PgxStats.AcquiredConns),
+                        fmt.Sprintf("idle_conns: %d", d.PgxStats.IdleConns),
+                        fmt.Sprintf("total_conns: %d", d.PgxStats.TotalConns),
+                        fmt.Sprintf("constructing_conns: %d", d.PgxStats.ConstructingConns),
+                        fmt.Sprintf("max_conns: %d", d.PgxStats.MaxConns),
+                )
+        }</span>
+
+        <span class="cov8" title="1">lines = append(lines, "goroutine dump:", d.GoroutineDump)
+
+        return strings.Join(lines, "\n")</span>
+}
+
+// closeTimeoutDetails builds diagnostics for a returned resource close timeout.
+func (d *testDB) closeTimeoutDetails(resource string, stats *pgxPoolCloseStats) string <span class="cov8" title="1">{
+        redactedDSN := d.redactedTestDSN()
+        secrets := []string{d.rawTestDSN()}
+        if d.url != nil </span><span class="cov8" title="1">{
+                secrets = append(secrets, d.url.passwordValues()...)
+        }</span>
+        <span class="cov8" title="1">goroutineDump := redactKnownSecrets(captureGoroutineDump(), secrets...)
+
+        return formatCloseTimeoutDiagnostics(closeTimeoutDiagnostics{
+                TestName:      d.t.Name(),
+                Resource:      resource,
+                RedactedDSN:   redactedDSN,
+                DatabaseName:  d.databaseName,
+                Timeout:       d.closeTimeout,
+                PgxStats:      stats,
+                GoroutineDump: goroutineDump,
+        })</span>
+}
+
+// redactedTestDSN returns the temporary database DSN without password.
+func (d *testDB) redactedTestDSN() string <span class="cov8" title="1">{
+        if d.url == nil </span><span class="cov0" title="0">{
+                return d.dsnNoPass
+        }</span>
+
+        <span class="cov8" title="1">return d.url.replaceDatabase(d.databaseName).string(true)</span>
+}
+
+// rawTestDSN returns the temporary database DSN with password for diagnostic redaction only.
+func (d *testDB) rawTestDSN() string <span class="cov8" title="1">{
+        if d.url == nil </span><span class="cov0" title="0">{
+                return d.dsn
+        }</span>
+
+        <span class="cov8" title="1">return d.url.replaceDatabase(d.databaseName).string(false)</span>
+}
+
+// captureGoroutineDump captures the runtime goroutine profile in panic-style text format.
+func captureGoroutineDump() string <span class="cov8" title="1">{
+        profile := pprof.Lookup("goroutine")
+        if profile == nil </span><span class="cov0" title="0">{
+                return "goroutine profile is unavailable"
+        }</span>
+
+        <span class="cov8" title="1">var b strings.Builder
+        if err := profile.WriteTo(&amp;b, goroutineProfileDebug); err != nil </span><span class="cov0" title="0">{
+                return fmt.Sprintf("goroutine profile write failed: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">return b.String()</span>
+}
+
+// redactKnownSecrets removes known sensitive values from diagnostic text.
+func redactKnownSecrets(text string, secrets ...string) string <span class="cov8" title="1">{
+        redacted := text
+        for _, secret := range secrets </span><span class="cov8" title="1">{
+                if secret == "" </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">redacted = strings.ReplaceAll(redacted, secret, "*****")</span>
+        }
+
+        <span class="cov8" title="1">return redacted</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package testdock
+
+import (
+        "context"
+        "database/sql"
+        "fmt"
+        "sync"
+        "testing"
+        "time"
+
+        "github.com/cenkalti/backoff/v5"
+        "github.com/n-r-w/ctxlog"
+)
+
+// Informer interface for database information.
+type Informer interface {
+        // DSN returns the real database connection string.
+        DSN() string
+        // Host returns the host of the database server.
+        Host() string
+        // Port returns the port of the database server.
+        Port() int
+        // DatabaseName returns the database name for testing.
+        DatabaseName() string
+}
+
+const (
+        // DefaultRetryTimeout is the default retry timeout.
+        DefaultRetryTimeout = time.Second * 3
+        // DefaultTotalRetryDuration is the default total retry duration.
+        DefaultTotalRetryDuration = time.Second * 30
+        // defaultCloseTimeout is the default timeout for closing returned resources during cleanup.
+        defaultCloseTimeout = time.Second * 30
+        // DefaultMaxParallelDatabaseOperations limits concurrent lifecycle operations per DSN.
+        DefaultMaxParallelDatabaseOperations = 4
+        // maxParallelDatabaseOperations is the built-in concurrency limit.
+        maxParallelDatabaseOperations = DefaultMaxParallelDatabaseOperations
+)
+
+// PrepareCleanUp - function for prepare to delete temporary test database.
+// For example, disconnect users.
+type PrepareCleanUp func(db *sql.DB, databaseName string) error
+
+// testDB represents a test database.
+type testDB struct {
+        t testing.TB // owner of cleanup and test diagnostics
+
+        logger ctxlog.ILogger // unified way to logging
+
+        databaseName     string // name of the test database
+        databaseTemplate string // source database copied when creating a PostgreSQL clone
+        url              *dbURL // parsed database connection string
+        dsnNoPass        string // database connection string without password
+
+        // options
+        driver                    string                    // database driver (pgx, pq, etc)
+        mode                      RunMode                   // run mode (docker or external)
+        dsn                       string                    // database connection string
+        retryTimeout              time.Duration             // retry timeout for connecting to the database
+        totalRetryDuration        time.Duration             // total retry duration
+        closeTimeout              time.Duration             // timeout for closing returned resources during cleanup
+        migrationsDir             string                    // migrations directory
+        migrationTargetVersion    int64                     // last numeric migration prefix to apply
+        hasMigrationTargetVersion bool                      // selects migration through a specific version
+        unsetProxyEnv             bool                      // unset HTTP_PROXY, HTTPS_PROXY etc. environment variables
+        migrateFactory            MigrateFactory            // unified way to create migrations
+        prepareCleanUp            []PrepareCleanUp          // function for prepare to delete temporary test database.
+        connectDatabase           string                    // database name for connecting to the database server
+        connectDatabaseOverride   bool                      // explicit admin database selection
+        operationState            *databaseConcurrencyState // lifecycle coordination resolved before acquiring a lease
+        maxParallelOperations     int                       // resolved maximum concurrent operations
+        parallelOperationsSet     bool                      // distinguishes explicit overrides from defaults
+
+        dockerPort           int               // docker port
+        dockerRepository     string            // docker hub repository
+        dockerImage          string            // docker hub image tag
+        dockerSocketEndpoint string            // docker socket endpoint for connecting to the docker daemon
+        dockerEnv            []string          // environment variables for the docker container
+        dockerCmd            []string          // arguments for the container entrypoint
+        dockerCmdOverride    bool              // caller explicitly chose the command, including an image default
+        dockerTmpfs          map[string]string // temporary mounts keyed by container path
+        dockerContainerID    string            // identity of the leased Docker container
+}
+
+// databaseConcurrencyState coordinates shared infrastructure and database lifecycle operations for one DSN.
+type databaseConcurrencyState struct {
+        infrastructureMu sync.Mutex // serializes container initialization
+        operations       *sync.Cond // protects the limit and active count, and signals available capacity
+        limit            int        // maximum admitted lifecycle operations
+        active           int        // number of currently admitted operations
+}
+
+// newDatabaseConcurrencyState creates coordination state for one resolved database connection string.
+func newDatabaseConcurrencyState() *databaseConcurrencyState <span class="cov8" title="1">{
+        return &amp;databaseConcurrencyState{
+                infrastructureMu: sync.Mutex{},
+                operations:       sync.NewCond(&amp;sync.Mutex{}),
+                limit:            maxParallelDatabaseOperations,
+                active:           0,
+        }
+}</span>
+
+// initializeInfrastructure serializes shared Docker resource initialization without blocking later preparation.
+func (s *databaseConcurrencyState) initializeInfrastructure(operation func() error) error <span class="cov8" title="1">{
+        s.infrastructureMu.Lock()
+        defer s.infrastructureMu.Unlock()
+
+        return operation()
+}</span>
+
+// setLimit updates capacity without interrupting admitted operations.
+func (s *databaseConcurrencyState) setLimit(limit int) <span class="cov8" title="1">{
+        s.operations.L.Lock()
+        defer s.operations.L.Unlock()
+        s.limit = limit
+        s.operations.Broadcast()
+}</span>
+
+// runDatabaseOperation executes one lifecycle operation under the per-DSN concurrency limit.
+func (s *databaseConcurrencyState) runDatabaseOperation(operation func() error) error <span class="cov8" title="1">{
+        s.operations.L.Lock()
+        for s.active &gt;= s.limit </span><span class="cov8" title="1">{
+                s.operations.Wait()
+        }</span>
+        <span class="cov8" title="1">s.active++
+        s.operations.L.Unlock()
+        defer func() </span><span class="cov8" title="1">{
+                s.operations.L.Lock()
+                s.active--
+                s.operations.Signal()
+                s.operations.L.Unlock()
+        }</span>()
+
+        <span class="cov8" title="1">return operation()</span>
+}
+
+// newDatabaseConfig creates a database descriptor with the built-in defaults.
+func newDatabaseConfig(tb testing.TB, driver, dsn string) *testDB <span class="cov8" title="1">{
+        return &amp;testDB{
+                t:                         tb,
+                logger:                    ctxlog.Must(ctxlog.WithTesting(tb)),
+                databaseName:              "",
+                databaseTemplate:          "",
+                url:                       nil,
+                dsnNoPass:                 "",
+                driver:                    driver,
+                mode:                      RunModeAuto,
+                dsn:                       dsn,
+                retryTimeout:              DefaultRetryTimeout,
+                totalRetryDuration:        DefaultTotalRetryDuration,
+                closeTimeout:              defaultCloseTimeout,
+                migrationsDir:             "",
+                migrationTargetVersion:    0,
+                hasMigrationTargetVersion: false,
+                unsetProxyEnv:             false,
+                migrateFactory:            nil,
+                prepareCleanUp:            nil,
+                connectDatabase:           "",
+                connectDatabaseOverride:   false,
+                dockerPort:                0,
+                dockerRepository:          "",
+                dockerImage:               "",
+                dockerSocketEndpoint:      "",
+                dockerEnv:                 nil,
+                dockerCmd:                 nil,
+                dockerCmdOverride:         false,
+                operationState:            nil,
+                dockerTmpfs:               nil,
+                dockerContainerID:         "",
+                maxParallelOperations:     maxParallelDatabaseOperations,
+                parallelOperationsSet:     false,
+        }
+}</span>
+
+// newTDB creates a new test database and applies migrations.
+func newTDB(ctx context.Context, tb testing.TB, driver, dsn string, opt []Option) *testDB <span class="cov8" title="1">{
+        tb.Helper()
+        db := newDatabaseConfig(tb, driver, dsn)
+        var errResult error
+
+        defer func() </span><span class="cov8" title="1">{
+                if errResult != nil </span><span class="cov0" title="0">{
+                        tb.Fatalf("cannot create test database: %v", errResult)
+                }</span>
+        }()
+
+        <span class="cov8" title="1">if errResult = db.prepareOptions(driver, opt); errResult != nil </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">db.operationState = db.concurrencyState()
+        if errResult = db.prepareInfrastructure(ctx, db.operationState); errResult != nil </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov8" title="1">if errResult = db.prepareDatabase(ctx, db.operationState); errResult != nil </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov8" title="1">return db</span>
+}
+
+//nolint:gochecknoglobals // callers using the same resolved DSN share a limiter.
+var (
+        // globalDatabaseConcurrencyMu protects the DSN index.
+        globalDatabaseConcurrencyMu sync.Mutex
+        // globalDatabaseConcurrencyByDSN holds shared lifecycle coordination.
+        globalDatabaseConcurrencyByDSN = make(map[string]*databaseConcurrencyState)
+)
+
+// concurrencyState resolves shared coordination before Docker replaces the DSN port.
+func (d *testDB) concurrencyState() *databaseConcurrencyState <span class="cov8" title="1">{
+        globalDatabaseConcurrencyMu.Lock()
+        defer globalDatabaseConcurrencyMu.Unlock()
+        state, ok := globalDatabaseConcurrencyByDSN[d.dsn]
+        if !ok </span><span class="cov8" title="1">{
+                state = newDatabaseConcurrencyState()
+                globalDatabaseConcurrencyByDSN[d.dsn] = state
+        }</span>
+        <span class="cov8" title="1">if !ok || d.parallelOperationsSet </span><span class="cov8" title="1">{
+                state.setLimit(d.maxParallelOperations)
+        }</span>
+        <span class="cov8" title="1">return state</span>
+}
+
+// prepareInfrastructure acquires a container lease when Docker mode is selected.
+func (d *testDB) prepareInfrastructure(ctx context.Context, state *databaseConcurrencyState) error <span class="cov8" title="1">{
+        if d.mode == RunModeDocker </span><span class="cov8" title="1">{
+                d.logger.Info(ctx, "using docker test database", "dsn", d.dsnNoPass)
+                return state.initializeInfrastructure(func() error </span><span class="cov8" title="1">{ return d.createDockerResources(ctx, state) }</span>)
+        }
+        <span class="cov8" title="1">d.logger.Info(ctx, "using real test database", "dsn", d.dsnNoPass)
+        return nil</span>
+}
+
+// prepareDatabase creates a database and schedules its cleanup under the shared limiter.
+func (d *testDB) prepareDatabase(ctx context.Context, state *databaseConcurrencyState) error <span class="cov8" title="1">{
+        err := state.runDatabaseOperation(func() error </span><span class="cov8" title="1">{
+                if createErr := d.createTestDatabase(ctx); createErr != nil </span><span class="cov0" title="0">{
+                        return createErr
+                }</span>
+                <span class="cov8" title="1">if d.migrationsDir != "" </span><span class="cov8" title="1">{
+                        return d.migrationsUp(ctx)
+                }</span>
+                <span class="cov8" title="1">return nil</span>
+        })
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                d.cleanupDatabase(state)
+                return err
+        }</span>
+        <span class="cov8" title="1">d.t.Cleanup(func() </span><span class="cov8" title="1">{ d.cleanupDatabase(state) }</span>)
+        <span class="cov8" title="1">return nil</span>
+}
+
+// cleanupDatabase waits for a slot before opening an administrative connection.
+func (d *testDB) cleanupDatabase(state *databaseConcurrencyState) <span class="cov8" title="1">{
+        ctx := context.Background()
+        if err := state.runDatabaseOperation(func() error </span><span class="cov8" title="1">{ return d.close(ctx) }</span>); err != nil <span class="cov0" title="0">{
+                d.logger.Info(ctx, "failed to close test database", "dsn", d.dsnNoPass, "error", err)
+        }</span>
+}
+
+// migrationsUp applies migrations to the database.
+func (d *testDB) migrationsUp(ctx context.Context) error <span class="cov8" title="1">{
+        d.logger.Info(ctx, "migrations up start", "dsn", d.dsnNoPass)
+        defer d.logger.Info(ctx, "migrations up end", "dsn", d.dsnNoPass)
+
+        dsn := d.url.replaceDatabase(d.databaseName).string(false)
+        return runMigrations(ctx, d.t, dsn, d.migrationsDir, d.migrateFactory, d.logger, migrationRunConfig{
+                retryTimeout:       d.retryTimeout,
+                totalRetryDuration: d.totalRetryDuration,
+                targetVersion:      d.migrationTargetVersion,
+                hasTargetVersion:   d.hasMigrationTargetVersion,
+                rollback:           false,
+        })
+}</span>
+
+// close closes the test database.
+func (d *testDB) close(ctx context.Context) error <span class="cov8" title="1">{
+        if d.driver == mongoDriverName || !d.shouldDropDatabase() </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+
+        // remove the database created before applying the migrations
+        <span class="cov8" title="1">d.logger.Info(ctx, "deleting test database", "dsn", d.dsnNoPass, "database", d.databaseName)
+
+        adminURL := d.url.replaceDatabase(d.connectDatabase)
+        dsn := adminURL.string(false)
+        db, err := sql.Open(d.driver, dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("sql open url (%s): %w", adminURL.string(true), redactDSNError(dsn, err))
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                _ = db.Close()
+        }</span>()
+
+        <span class="cov8" title="1">for _, prepareCleanUp := range d.prepareCleanUp </span><span class="cov8" title="1">{
+                if prepareErr := prepareCleanUp(db, d.databaseName); prepareErr != nil </span><span class="cov0" title="0">{
+                        d.logger.Info(ctx, "failed to prepare clean up", "dsn", d.dsnNoPass, "error", prepareErr)
+                }</span>
+        }
+
+        // PostgreSQL rejects the connection with SQLSTATE 53300 before executing DROP DATABASE.
+        // Retrying after a delay avoids leaving the database behind during a short capacity spike.
+        <span class="cov8" title="1">dropDatabase := func() error </span><span class="cov8" title="1">{
+                // #nosec G701 -- The database identifier is generated by TestDock, never supplied by a caller.
+                _, dropErr := db.ExecContext(ctx, fmt.Sprintf("DROP DATABASE %s", d.databaseName))
+                return dropErr
+        }</span>
+        <span class="cov8" title="1">switch d.driver </span>{
+        case pgxDriverName, postgresDriverName:<span class="cov8" title="1">
+                err = retryPostgresOperation(
+                        ctx,
+                        d.logger,
+                        d.retryTimeout,
+                        d.totalRetryDuration,
+                        "drop database",
+                        dropDatabase,
+                )</span>
+        default:<span class="cov0" title="0">
+                err = dropDatabase()</span>
+        }
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("drop db: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">d.logger.Info(ctx, "test database deleted", "dsn", d.dsnNoPass, "database", d.databaseName)
+
+        return nil</span>
+}
+
+// initDatabase creates a test database or connects to an existing one.
+func (d *testDB) createTestDatabase(ctx context.Context) error <span class="cov8" title="1">{
+        if d.driver == mongoDriverName </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">return d.createSQLDatabase(ctx)</span>
+}
+
+// retryConnect connects to the database with retries.
+func (d *testDB) retryConnect(ctx context.Context, dsn string, op func() error) error <span class="cov8" title="1">{
+        var attempt int
+        info := redactDSN(dsn)
+        operation := func() (struct{}, error) </span><span class="cov8" title="1">{
+                if err := op(); err != nil </span><span class="cov8" title="1">{
+                        err = redactDSNError(dsn, err)
+                        d.logger.Info(ctx, "retrying operation", "info", info, "attempt", attempt, "error", err)
+                        attempt++
+                        return struct{}{}, err
+                }</span>
+                <span class="cov8" title="1">return struct{}{}, nil</span>
+        }
+
+        <span class="cov8" title="1">_, err := backoff.Retry(
+                ctx, operation,
+                backoff.WithBackOff(newRetryBackoff(d.retryTimeout)),
+                backoff.WithMaxElapsedTime(d.totalRetryDuration),
+        )
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("retry failed after %d attempts: %w", attempt, err)
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// DSN returns the real database connection string.
+func (d *testDB) DSN() string <span class="cov8" title="1">{
+        return d.url.replaceDatabase(d.databaseName).string(false)
+}</span>
+
+// Host returns the database host.
+func (d *testDB) Host() string <span class="cov0" title="0">{
+        return d.url.Host
+}</span>
+
+// Port returns the database port.
+func (d *testDB) Port() int <span class="cov8" title="1">{
+        return d.url.Port
+}</span>
+
+// DatabaseName returns the database name for testing.
+func (d *testDB) DatabaseName() string <span class="cov8" title="1">{
+        return d.databaseName
+}</span>
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package testdock
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "log/slog"
+        "maps"
+        "net"
+        "os"
+        "strconv"
+        "sync"
+        "testing"
+        "time"
+
+        "github.com/cenkalti/backoff/v5"
+        "github.com/ory/dockertest/v3"
+        "github.com/ory/dockertest/v3/docker"
+)
+
+//nolint:gochecknoglobals // Docker leases are shared by all tests in the process.
+var (
+        // dockerLifetimeMu excludes acquisitions and releases while closing all Docker resources.
+        dockerLifetimeMu sync.RWMutex
+        // dockerKeepAlive retains idle containers until explicit shutdown; guarded by dockerLifetimeMu.
+        dockerKeepAlive bool
+        // dockerResourcesMu protects concurrent lookups for different DSNs.
+        dockerResourcesMu sync.Mutex
+        // dockerResources indexes containers by the original DSN.
+        dockerResources = make(map[string]*dockerResourceInfo)
+)
+
+// dockerResourceInfo tracks a container and its active leases for one DSN.
+type dockerResourceInfo struct {
+        pool        *dockertest.Pool     // client that created and owns the container
+        resource    *dockertest.Resource // Docker handle used for cleanup
+        port        int                  // published host port
+        containerID string               // name-independent identity of the container
+        count       int                  // number of live leases, guarded by per-DSN infrastructure coordination
+}
+
+// KeepDockerResources keeps Docker containers alive between tests until CloseDockerResources.
+func KeepDockerResources() <span class="cov8" title="1">{
+        dockerLifetimeMu.Lock()
+        defer dockerLifetimeMu.Unlock()
+        dockerKeepAlive = true
+}</span>
+
+// CloseDockerResources disables retention and purges all managed Docker containers.
+// Normally it should be called after all tests and their cleanups have finished.
+func CloseDockerResources() <span class="cov8" title="1">{
+        dockerLifetimeMu.Lock()
+        defer dockerLifetimeMu.Unlock()
+        dockerKeepAlive = false
+        for dsn, info := range dockerResources </span><span class="cov8" title="1">{
+                if err := info.purge(context.Background()); err != nil </span><span class="cov0" title="0">{
+                        slog.Error("failed to purge Docker resource", "error", err, "container", info.containerID)
+                }</span>
+                <span class="cov8" title="1">delete(dockerResources, dsn)</span>
+        }
+}
+
+// shouldDropDatabase reports whether a database must be removed separately from its container.
+func (d *testDB) shouldDropDatabase() bool <span class="cov8" title="1">{
+        if d.mode != RunModeDocker </span><span class="cov8" title="1">{
+                return true
+        }</span>
+
+        <span class="cov8" title="1">dockerLifetimeMu.RLock()
+        defer dockerLifetimeMu.RUnlock()
+        return dockerKeepAlive</span>
+}
+
+// RunMain retains Docker containers during m.Run and releases them before returning its exit code.
+func RunMain(m *testing.M) int <span class="cov0" title="0">{
+        KeepDockerResources()
+        defer CloseDockerResources()
+        return m.Run()
+}</span>
+
+// createDockerResources takes a lease while the per-DSN infrastructure lock is held.
+func (d *testDB) createDockerResources(ctx context.Context, state *databaseConcurrencyState) error <span class="cov8" title="1">{
+        dockerLifetimeMu.RLock()
+        defer dockerLifetimeMu.RUnlock()
+        dockerResourcesMu.Lock()
+        info := dockerResources[d.dsn]
+        dockerResourcesMu.Unlock()
+        if info == nil </span><span class="cov8" title="1">{
+                var err error
+                info, err = d.createDockerResource(ctx)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov8" title="1">dockerResourcesMu.Lock()
+                dockerResources[d.dsn] = info
+                dockerResourcesMu.Unlock()</span>
+        }
+        <span class="cov8" title="1">d.url.Port = info.port
+        d.dockerContainerID = info.containerID
+        info.count++
+        d.registerDockerResourceCleanup(info, state)
+        return nil</span>
+}
+
+// unsetDockerProxyEnv removes proxy variables that can affect Docker client calls.
+func (d *testDB) unsetDockerProxyEnv(ctx context.Context) <span class="cov0" title="0">{
+        for _, env := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} </span><span class="cov0" title="0">{
+                if os.Getenv(env) != "" </span><span class="cov0" title="0">{
+                        d.logger.Info(ctx, "unset proxy env", "component", "docker", "env", env)
+                        _ = os.Unsetenv(env)
+                }</span>
+        }
+}
+
+// createDockerResource starts a container and reads its Docker-assigned host port.
+func (d *testDB) createDockerResource(ctx context.Context) (*dockerResourceInfo, error) <span class="cov8" title="1">{
+        host := d.url.Host
+        if host == "localhost" </span><span class="cov0" title="0">{
+                host = "127.0.0.1"
+        }</span>
+        <span class="cov8" title="1">if net.ParseIP(host) == nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("docker bind host must be an IP address or localhost: %q", host)
+        }</span>
+        <span class="cov8" title="1">pool, err := dockertest.NewPool(d.dockerSocketEndpoint)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("dockertest NewPool: %w", err)
+        }</span>
+        <span class="cov8" title="1">if d.unsetProxyEnv </span><span class="cov0" title="0">{
+                d.unsetDockerProxyEnv(ctx)
+        }</span>
+        <span class="cov8" title="1">if err = pool.Client.Ping(); err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("dockertest ping: %w", err)
+        }</span>
+        <span class="cov8" title="1">dockerPort := strconv.Itoa(d.dockerPort) + "/tcp"
+        runOptions := &amp;dockertest.RunOptions{ //nolint:exhaustruct // Optional SDK fields use their documented defaults.
+                Repository:   d.dockerRepository,
+                Tag:          d.dockerImage,
+                Env:          d.dockerEnv,
+                Cmd:          d.dockerCmd,
+                PortBindings: map[docker.Port][]docker.PortBinding{docker.Port(dockerPort): {{HostIP: host, HostPort: ""}}},
+        }
+        hostConfig := func(config *docker.HostConfig) </span><span class="cov8" title="1">{
+                config.AutoRemove = true
+                config.PublishAllPorts = false
+                config.RestartPolicy = docker.RestartPolicy{Name: "no", MaximumRetryCount: 0}
+                if len(d.dockerTmpfs) != 0 </span><span class="cov8" title="1">{
+                        config.Tmpfs = maps.Clone(d.dockerTmpfs)
+                }</span>
+        }
+        <span class="cov8" title="1">resource, err := d.runDockerWithRetry(ctx, func() (*dockertest.Resource, error) </span><span class="cov8" title="1">{
+                return pool.RunWithOptions(runOptions, hostConfig)
+        }</span>)
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("dockertest RunWithOptions: %w", err)
+        }</span>
+        <span class="cov8" title="1">port, err := strconv.Atoi(resource.GetPort(dockerPort))
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Join(fmt.Errorf("read Docker host port: %w", err), pool.Purge(resource))
+        }</span>
+        <span class="cov8" title="1">d.logger.Info(ctx, "resources created", "component", "docker", "dsn", d.dsnNoPass, "port", port)
+        return &amp;dockerResourceInfo{
+                pool: pool, resource: resource, port: port, containerID: resource.Container.ID, count: 0,
+        }, nil</span>
+}
+
+// runDockerWithRetry preserves retries of transient starts without changing the host port binding.
+func (d *testDB) runDockerWithRetry(
+        ctx context.Context, start func() (*dockertest.Resource, error),
+) (*dockertest.Resource, error) <span class="cov8" title="1">{
+        const (
+                maxAttempts = 10
+                retryDelay  = 5 * time.Second
+        )
+        return backoff.Retry(ctx, start,
+                backoff.WithBackOff(backoff.NewConstantBackOff(retryDelay)),
+                backoff.WithMaxTries(maxAttempts), backoff.WithMaxElapsedTime(0),
+                backoff.WithNotify(func(err error, delay time.Duration) </span><span class="cov8" title="1">{
+                        d.logger.Info(ctx, "RunWithOptions failed",
+                                "component", "docker", "dsn", d.dsnNoPass, "retry_delay", delay, "error", err)
+                }</span>),
+        )
+}
+
+// registerDockerResourceCleanup releases the lease after database and connection cleanup.
+func (d *testDB) registerDockerResourceCleanup(info *dockerResourceInfo, state *databaseConcurrencyState) <span class="cov8" title="1">{
+        d.t.Cleanup(func() </span><span class="cov8" title="1">{
+                if err := state.initializeInfrastructure(func() error </span><span class="cov8" title="1">{ return d.releaseDockerResource(info) }</span>); err != nil <span class="cov0" title="0">{
+                        d.logger.Info(context.Background(), "failed to purge Docker resource", "error", err)
+                }</span>
+        })
+}
+
+// releaseDockerResource purges the container when the final lease ends and retention is disabled.
+func (d *testDB) releaseDockerResource(info *dockerResourceInfo) error <span class="cov8" title="1">{
+        dockerLifetimeMu.RLock()
+        defer dockerLifetimeMu.RUnlock()
+        dockerResourcesMu.Lock()
+        if dockerResources[d.dsn] != info </span><span class="cov0" title="0">{
+                dockerResourcesMu.Unlock()
+                return nil
+        }</span>
+        <span class="cov8" title="1">info.count--
+        purge := info.count == 0 &amp;&amp; !dockerKeepAlive
+        if purge </span><span class="cov8" title="1">{
+                delete(dockerResources, d.dsn)
+        }</span>
+        <span class="cov8" title="1">dockerResourcesMu.Unlock()
+        if purge </span><span class="cov8" title="1">{
+                return info.purge(context.Background())
+        }</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+// purge retries removal through short Docker daemon failures.
+func (info *dockerResourceInfo) purge(ctx context.Context) error <span class="cov8" title="1">{
+        const maxTime = 10 * time.Second
+        _, err := backoff.Retry(ctx, func() (struct{}, error) </span><span class="cov8" title="1">{
+                purgeErr := info.pool.Purge(info.resource)
+                var missing *docker.NoSuchContainer
+                if errors.As(purgeErr, &amp;missing) </span><span class="cov0" title="0">{
+                        purgeErr = nil
+                }</span>
+                <span class="cov8" title="1">return struct{}{}, purgeErr</span>
+        }, backoff.WithBackOff(backoff.NewConstantBackOff(time.Second)), backoff.WithMaxElapsedTime(maxTime))
+        <span class="cov8" title="1">return err</span>
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package testdock
+
+import (
+        "context"
+        "database/sql"
+        "errors"
+        "fmt"
+        "os"
+        "path/filepath"
+        "strconv"
+        "testing"
+        "time"
+
+        "github.com/golang-migrate/migrate/v4"
+        _ "github.com/golang-migrate/migrate/v4/database/mongodb"  // require for mongodb
+        _ "github.com/golang-migrate/migrate/v4/database/postgres" // require for gomigrate
+        _ "github.com/golang-migrate/migrate/v4/source/file"       // require for gomigrate
+        "github.com/n-r-w/ctxlog"
+        "github.com/pressly/goose/v3"
+)
+
+// MigrateFactory creates a new migrator.
+type MigrateFactory func(t testing.TB, dsn, migrationsDir string, logger ctxlog.ILogger) (Migrator, error)
+
+// Migrator interface for applying migrations.
+type Migrator interface {
+        Up(ctx context.Context) error
+}
+
+// VersionedMigrator is the contract for migration factories used with WithMigrationsToVersion.
+// The version is the numeric file prefix before "_", including timestamp prefixes.
+type VersionedMigrator interface {
+        Migrator
+        UpTo(ctx context.Context, version int64) error
+}
+
+// RollbackMigrator supports full and version-limited rollback.
+// Implementations must close their resources before returning, including on failure,
+// and preserve both rollback and close errors. DownTo must never apply migrations.
+type RollbackMigrator interface {
+        Down(ctx context.Context) error
+        DownTo(ctx context.Context, version int64) error
+}
+
+// migrationConnectionPreparer exposes connection setup for built-in lazy migrators without changing public APIs.
+type migrationConnectionPreparer interface {
+        prepareMigrationConnection(ctx context.Context) error
+        closeMigrationConnection() error
+}
+
+// migrationRunConfig defines retry and target-version behavior for one migration execution.
+type migrationRunConfig struct {
+        retryTimeout       time.Duration // delay between SQLSTATE 53300 connection attempts
+        totalRetryDuration time.Duration // maximum connection preparation duration
+        targetVersion      int64         // numeric migration prefix where execution stops
+        hasTargetVersion   bool          // enables version-limited migration execution
+        rollback           bool          // selects down migrations without changing the apply path
+}
+
+// ApplyMigrations applies all pending migrations to an existing test database.
+// The helper fails tb on invalid input, migrator creation errors, or migration errors.
+func ApplyMigrations(tb testing.TB, dsn, migrationsDir string, migrateFactory MigrateFactory) <span class="cov8" title="1">{
+        tb.Helper()
+
+        logger := ctxlog.Must(ctxlog.WithTesting(tb))
+        err := runMigrations(tb.Context(), tb, dsn, migrationsDir, migrateFactory, logger, migrationRunConfig{
+                retryTimeout:       DefaultRetryTimeout,
+                totalRetryDuration: DefaultTotalRetryDuration,
+                targetVersion:      0,
+                hasTargetVersion:   false,
+                rollback:           false,
+        })
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot apply migrations: %v", err)
+        }</span>
+}
+
+// ApplyMigrationsToVersion applies pending migrations up to and including the target version.
+// The version is the numeric file prefix before "_", including timestamp prefixes.
+// Custom factories must return a migrator that implements VersionedMigrator.
+func ApplyMigrationsToVersion(tb testing.TB, dsn, migrationsDir string, migrateFactory MigrateFactory, version int64) <span class="cov8" title="1">{
+        tb.Helper()
+
+        logger := ctxlog.Must(ctxlog.WithTesting(tb))
+        err := runMigrations(tb.Context(), tb, dsn, migrationsDir, migrateFactory, logger, migrationRunConfig{
+                retryTimeout:       DefaultRetryTimeout,
+                totalRetryDuration: DefaultTotalRetryDuration,
+                targetVersion:      version,
+                hasTargetVersion:   true,
+                rollback:           false,
+        })
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot apply migrations to version: %v", err)
+        }</span>
+}
+
+// runMigrations prepares one migrator connection with retry and executes its migration body once.
+func runMigrations(
+        ctx context.Context,
+        tb testing.TB,
+        dsn, migrationsDir string,
+        migrateFactory MigrateFactory,
+        logger ctxlog.ILogger,
+        config migrationRunConfig,
+) error <span class="cov8" title="1">{
+        if dsn == "" </span><span class="cov8" title="1">{
+                return errors.New("dsn is empty")
+        }</span>
+        <span class="cov8" title="1">if migrationsDir == "" </span><span class="cov8" title="1">{
+                return errors.New("migrationsDir is empty")
+        }</span>
+        <span class="cov8" title="1">if migrateFactory == nil </span><span class="cov8" title="1">{
+                return errors.New("migrateFactory is nil")
+        }</span>
+        <span class="cov8" title="1">if config.hasTargetVersion </span><span class="cov8" title="1">{
+                if err := validateMigrationVersion(config.targetVersion); err != nil </span><span class="cov8" title="1">{
+                        return err
+                }</span>
+        }
+
+        // Retry eager connection setup performed by migration factories before a migrator is returned.
+        <span class="cov8" title="1">var migrator Migrator
+        err := retryPostgresOperation(
+                ctx,
+                logger,
+                config.retryTimeout,
+                config.totalRetryDuration,
+                "create migrator",
+                func() error </span><span class="cov8" title="1">{
+                        candidate, factoryErr := migrateFactory(tb, dsn, migrationsDir, logger)
+                        if factoryErr == nil </span><span class="cov8" title="1">{
+                                migrator = candidate
+                        }</span>
+                        <span class="cov8" title="1">return factoryErr</span>
+                },
+        )
+        <span class="cov8" title="1">if err != nil </span><span class="cov8" title="1">{
+                return fmt.Errorf("new migrator: %w", err)
+        }</span>
+        <span class="cov8" title="1">if migrator == nil </span><span class="cov8" title="1">{
+                return errors.New("migrateFactory returned nil migrator")
+        }</span>
+
+        // Goose and other built-in lazy migrators reserve a connection before their migration body starts.
+        <span class="cov8" title="1">if preparer, ok := migrator.(migrationConnectionPreparer); ok </span><span class="cov8" title="1">{
+                if err = retryPostgresOperation(
+                        ctx,
+                        logger,
+                        config.retryTimeout,
+                        config.totalRetryDuration,
+                        "prepare migration connection",
+                        func() error </span><span class="cov8" title="1">{ return preparer.prepareMigrationConnection(ctx) }</span>,
+                ); err != nil <span class="cov0" title="0">{
+                        closeErr := preparer.closeMigrationConnection()
+                        if closeErr != nil </span><span class="cov0" title="0">{
+                                closeErr = fmt.Errorf("close migrator after connection failure: %w", closeErr)
+                        }</span>
+                        <span class="cov0" title="0">return errors.Join(fmt.Errorf("prepare migration connection: %w", err), closeErr)</span>
+                }
+        }
+
+        <span class="cov8" title="1">if config.rollback </span><span class="cov8" title="1">{
+                return migrateDown(ctx, migrator, config)
+        }</span>
+
+        <span class="cov8" title="1">if config.hasTargetVersion </span><span class="cov8" title="1">{
+                if err = migrateUpToVersion(ctx, migrator, config.targetVersion); err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("up migrations to version: %w", err)
+                }</span>
+                <span class="cov8" title="1">return nil</span>
+        }
+
+        <span class="cov8" title="1">if err = migrator.Up(ctx); err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("up migrations: %w", err)
+        }</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+// migrateUpToVersion applies migrations up to the numeric file prefix requested by the test.
+func migrateUpToVersion(ctx context.Context, migrator Migrator, version int64) error <span class="cov8" title="1">{
+        if err := validateMigrationVersion(version); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">versionedMigrator, ok := migrator.(VersionedMigrator)
+        if !ok </span><span class="cov8" title="1">{
+                return errors.New("WithMigrationsToVersion and ApplyMigrationsToVersion require " +
+                        "migrator to implement VersionedMigrator")
+        }</span>
+
+        <span class="cov8" title="1">return versionedMigrator.UpTo(ctx, version)</span>
+}
+
+// validateMigrationVersion rejects values that cannot match a migration file prefix.
+func validateMigrationVersion(version int64) error <span class="cov8" title="1">{
+        if version &lt;= 0 </span><span class="cov8" title="1">{
+                return errors.New("migration version must be greater than 0")
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+//nolint:gochecknoglobals // predefined migrator factories.
+var (
+        // GooseMigrateFactoryPGX is a migrator for https://github.com/pressly/goose with pgx driver.
+        GooseMigrateFactoryPGX = GooseMigrateFactory(goose.DialectPostgres, pgxDriverName)
+        // GooseMigrateFactoryPQ is a migrator for https://github.com/pressly/goose with pq driver.
+        GooseMigrateFactoryPQ = GooseMigrateFactory(goose.DialectPostgres, postgresDriverName)
+        // GooseMigrateFactoryMySQL is a migrator for https://github.com/pressly/goose with mysql driver.
+        GooseMigrateFactoryMySQL = GooseMigrateFactory(goose.DialectMySQL, "mysql")
+)
+
+// GooseMigrateFactory creates a new migrator for https://github.com/pressly/goose.
+func GooseMigrateFactory(dialect goose.Dialect, driver string) MigrateFactory <span class="cov8" title="1">{
+        return func(t testing.TB, dsn, migrationsDir string, logger ctxlog.ILogger) (Migrator, error) </span><span class="cov8" title="1">{
+                return newGooseMigrator(t, dialect, driver, dsn, migrationsDir, logger, verboseMigrations())
+        }</span>
+}
+
+// GooseMigrateFactoryWithVerbose creates a Goose factory with explicit logging verbosity.
+func GooseMigrateFactoryWithVerbose(dialect goose.Dialect, driver string, verbose bool) MigrateFactory <span class="cov8" title="1">{
+        return func(t testing.TB, dsn, migrationsDir string, logger ctxlog.ILogger) (Migrator, error) </span><span class="cov8" title="1">{
+                return newGooseMigrator(t, dialect, driver, dsn, migrationsDir, logger, verbose)
+        }</span>
+}
+
+// verboseMigrations reads the process default for migration-tool logging.
+func verboseMigrations() bool <span class="cov8" title="1">{
+        return os.Getenv("TESTDOCK_VERBOSE_MIGRATIONS") == "1"
+}</span>
+
+// gooseMigrator is a migrator for goose.
+type gooseMigrator struct {
+        db *sql.DB
+        p  *goose.Provider
+}
+
+var _ RollbackMigrator = (*gooseMigrator)(nil)
+
+// newGooseMigrator creates a new migrator for goose.
+func newGooseMigrator(
+        t testing.TB,
+        dialect goose.Dialect,
+        driver, dsn, migrationsDir string,
+        logger ctxlog.ILogger,
+        verbose bool,
+) (*gooseMigrator, error) <span class="cov8" title="1">{
+        conn, err := sql.Open(driver, dsn)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, fmt.Errorf("sql open url (%s): %w", redactDSN(dsn), redactDSNError(dsn, err))
+        }</span>
+
+        <span class="cov8" title="1">p, err := goose.NewProvider(dialect, conn, os.DirFS(migrationsDir),
+                goose.WithLogger(NewGooseLogger(t, logger)),
+                goose.WithVerbose(verbose),
+        )
+        if err != nil </span><span class="cov0" title="0">{
+                _ = conn.Close()
+                return nil, fmt.Errorf("new goose provider: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">return &amp;gooseMigrator{
+                db: conn,
+                p:  p,
+        }, nil</span>
+}
+
+// prepareMigrationConnection establishes Goose's lazy database connection before migrations start.
+func (m *gooseMigrator) prepareMigrationConnection(ctx context.Context) error <span class="cov8" title="1">{
+        return m.db.PingContext(ctx)
+}</span>
+
+// closeMigrationConnection releases Goose resources when connection preparation cannot complete.
+func (m *gooseMigrator) closeMigrationConnection() error <span class="cov0" title="0">{
+        return m.p.Close()
+}</span>
+
+func (m *gooseMigrator) Up(ctx context.Context) error <span class="cov8" title="1">{
+        defer m.p.Close() //nolint:errcheck // Close only releases resources; keep migration result.
+
+        _, err := m.p.Up(ctx)
+        return err
+}</span>
+
+// UpTo applies goose migrations up to and including the target numeric file prefix.
+func (m *gooseMigrator) UpTo(ctx context.Context, version int64) error <span class="cov8" title="1">{
+        defer m.p.Close() //nolint:errcheck // Close only releases resources; keep migration result.
+
+        _, err := m.p.UpTo(ctx, version)
+        return err
+}</span>
+
+// GolangMigrateFactory creates a new migrator for https://github.com/golang-migrate/migrate.
+func GolangMigrateFactory(_ testing.TB, dsn, migrationsDir string, logger ctxlog.ILogger) (Migrator, error) <span class="cov8" title="1">{
+        return newGolangMigrateMigrator(dsn, migrationsDir, logger)
+}</span>
+
+// golangMigrateMigrator is a migrator for https://github.com/golang-migrate/migrate.
+type golangMigrateMigrator struct {
+        m *migrate.Migrate
+}
+
+var _ RollbackMigrator = (*golangMigrateMigrator)(nil)
+
+// newGolangMigrateMigrator creates a new migrator for https://github.com/golang-migrate/migrate.
+func newGolangMigrateMigrator(dsn, migrationsDir string, logger ctxlog.ILogger) (*golangMigrateMigrator, error) <span class="cov8" title="1">{
+        if !filepath.IsAbs(migrationsDir) </span><span class="cov8" title="1">{
+                var err error
+                migrationsDir, err = filepath.Abs(migrationsDir)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, fmt.Errorf("get absolute path: %w", err)
+                }</span>
+        }
+
+        <span class="cov8" title="1">m, err := migrate.New("file://"+migrationsDir, dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("new migrate: %w", redactDSNError(dsn, err))
+        }</span>
+
+        <span class="cov8" title="1">m.Log = NewGolangMigrateLogger(logger)
+
+        return &amp;golangMigrateMigrator{m: m}, nil</span>
+}
+
+func (m *golangMigrateMigrator) Up(_ context.Context) error <span class="cov8" title="1">{
+        return m.finishMigration(m.m.Up())
+}</span>
+
+// UpTo applies golang-migrate migrations up to the target numeric file prefix.
+func (m *golangMigrateMigrator) UpTo(_ context.Context, version int64) error <span class="cov8" title="1">{
+        migrationVersion, err := migrationVersionToUint(version)
+        if err != nil </span><span class="cov0" title="0">{
+                return m.finishMigration(err)
+        }</span>
+
+        <span class="cov8" title="1">return m.finishMigration(m.m.Migrate(migrationVersion))</span>
+}
+
+// finishMigration closes both golang-migrate drivers and preserves migration and close errors.
+func (m *golangMigrateMigrator) finishMigration(err error) error <span class="cov8" title="1">{
+        sourceErr, databaseErr := m.m.Close()
+        if sourceErr != nil </span><span class="cov8" title="1">{
+                sourceErr = fmt.Errorf("close migration source: %w", sourceErr)
+        }</span>
+        <span class="cov8" title="1">if databaseErr != nil </span><span class="cov8" title="1">{
+                databaseErr = fmt.Errorf("close migration database: %w", databaseErr)
+        }</span>
+        <span class="cov8" title="1">return errors.Join(err, sourceErr, databaseErr)</span>
+}
+
+// migrationVersionToUint validates that the public int64 version fits golang-migrate.
+func migrationVersionToUint(version int64) (uint, error) <span class="cov8" title="1">{
+        if err := validateMigrationVersion(version); err != nil </span><span class="cov0" title="0">{
+                return 0, err
+        }</span>
+        <span class="cov8" title="1">const maxUint32 = int64(1&lt;&lt;32 - 1)
+        if strconv.IntSize == 32 &amp;&amp; version &gt; maxUint32 </span><span class="cov0" title="0">{
+                return 0, fmt.Errorf("migration version %d overflows uint", version)
+        }</span>
+
+        //nolint:gosec // version is positive, and overflow is checked above on 32-bit platforms.
+        <span class="cov8" title="1">return uint(version), nil</span>
+}
+
+// GooseLogger is a logger for goose.
+type GooseLogger struct {
+        t testing.TB
+        l ctxlog.ILogger
+}
+
+// NewGooseLogger creates a new goose logger.
+func NewGooseLogger(t testing.TB, l ctxlog.ILogger) *GooseLogger <span class="cov8" title="1">{
+        return &amp;GooseLogger{t: t, l: l}
+}</span>
+
+// Fatalf logs a fatal error.
+func (l GooseLogger) Fatalf(format string, v ...any) <span class="cov0" title="0">{
+        l.t.Fatalf(format, v...)
+}</span>
+
+// Printf logs a message.
+func (l GooseLogger) Printf(format string, v ...any) <span class="cov8" title="1">{
+        l.l.Info(context.Background(), fmt.Sprintf(format, v...))
+}</span>
+
+// GolangMigrateLogger is a logger for golang-migrate.
+type GolangMigrateLogger struct {
+        l       ctxlog.ILogger // destination for migration output
+        verbose bool           // whether golang-migrate should generate verbose output
+}
+
+// NewGolangMigrateLogger creates a quiet logger unless TESTDOCK_VERBOSE_MIGRATIONS is 1.
+func NewGolangMigrateLogger(l ctxlog.ILogger) *GolangMigrateLogger <span class="cov8" title="1">{
+        return NewGolangMigrateLoggerWithVerbose(l, verboseMigrations())
+}</span>
+
+// NewGolangMigrateLoggerWithVerbose creates a logger with explicit verbosity.
+func NewGolangMigrateLoggerWithVerbose(l ctxlog.ILogger, verbose bool) *GolangMigrateLogger <span class="cov8" title="1">{
+        return &amp;GolangMigrateLogger{l: l, verbose: verbose}
+}</span>
+
+// Printf logs a message.
+func (g *GolangMigrateLogger) Printf(format string, v ...any) <span class="cov8" title="1">{
+        g.l.Info(context.Background(), fmt.Sprintf(format, v...))
+}</span>
+
+// Verbose reports whether golang-migrate should generate verbose output.
+func (g *GolangMigrateLogger) Verbose() bool <span class="cov8" title="1">{
+        return g.verbose
+}</span>
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package testdock
+
+import (
+        "context"
+        "fmt"
+        "testing"
+
+        mongov1 "go.mongodb.org/mongo-driver/mongo"
+        optionsv1 "go.mongodb.org/mongo-driver/mongo/options"
+)
+
+// GetMongoDatabase initializes a test MongoDB database, applies migrations, and returns a database connection.
+//
+//nolint:dupl // similar code, but with different drivers and options.
+func GetMongoDatabase(tb testing.TB, dsn string, opt ...Option) (*mongov1.Database, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+
+        ctx := context.Background()
+
+        url, err := parseURL(dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("failed to parse dsn: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">optPrepared := make([]Option, 0, len(opt))
+        optPrepared = append(optPrepared,
+                WithDockerRepository("mongo"),
+                WithDockerImage("latest"),
+        )
+        if url.User != "" </span><span class="cov8" title="1">{
+                optPrepared = append(optPrepared,
+                        WithDockerEnv([]string{
+                                fmt.Sprintf("MONGO_INITDB_ROOT_USERNAME=%s", url.User),
+                                fmt.Sprintf("MONGO_INITDB_ROOT_PASSWORD=%s", url.Password),
+                        }))
+        }</span>
+
+        <span class="cov8" title="1">optPrepared = append(optPrepared, opt...)
+
+        tDB := newTDB(ctx, tb, mongoDriverName, dsn, optPrepared)
+
+        client, err := tDB.connectMongoDB(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot connect to mongo: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">tb.Cleanup(func() </span><span class="cov8" title="1">{ tDB.cleanupMongoDatabase(client.Disconnect, tDB.dropMongoDB) }</span>)
+
+        <span class="cov8" title="1">return client.Database(tDB.databaseName), tDB</span>
+}
+
+// dropMongoDB uses a fresh client because the test may have disconnected its own.
+func (d *testDB) dropMongoDB(ctx context.Context) error <span class="cov8" title="1">{
+        client, err := d.connectMongoDB(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("connect to mongo for cleanup: %w", err)
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if disconnectErr := client.Disconnect(ctx); disconnectErr != nil </span><span class="cov0" title="0">{
+                        d.t.Logf("cannot disconnect mongo cleanup client: %v", disconnectErr)
+                }</span>
+        }()
+        <span class="cov8" title="1">return client.Database(d.databaseName).Drop(ctx)</span>
+}
+
+// connectMongoDB connects to MongoDB with retries.
+func (d *testDB) connectMongoDB(ctx context.Context) (*mongov1.Client, error) <span class="cov8" title="1">{
+        var (
+                client *mongov1.Client
+                err    error
+        )
+
+        url := d.url.replaceDatabase(d.databaseName)
+        dsn := url.string(false)
+
+        err = d.retryConnect(ctx, dsn, func() error </span><span class="cov8" title="1">{
+                client, err = mongov1.Connect(ctx, optionsv1.Client().ApplyURI(dsn))
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("mongo connect: %w", err)
+                }</span>
+
+                <span class="cov8" title="1">if err = client.Ping(ctx, nil); err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("mongo ping: %w", err)
+                }</span>
+
+                <span class="cov8" title="1">return nil</span>
+        })
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("connect mongo url (%s): %w", url.string(true), err)
+        }</span>
+
+        <span class="cov8" title="1">return client, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package testdock
+
+import (
+        "context"
+        "fmt"
+        "testing"
+
+        "go.mongodb.org/mongo-driver/v2/mongo"
+        "go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+// mongo driver name for separating sql and mongo.
+const mongoDriverName = "mongodb"
+
+// cleanupMongoDatabase drops ordinary databases on retained servers before releasing the test client.
+func (d *testDB) cleanupMongoDatabase(disconnect, drop func(context.Context) error) <span class="cov8" title="1">{
+        defer func() </span><span class="cov8" title="1">{
+                if closeErr := disconnectWithTimeout(d.closeTimeout, disconnect); closeErr != nil </span><span class="cov0" title="0">{
+                        d.t.Errorf("%v\n%s", closeErr, d.closeTimeoutDetails("mongo client", nil))
+                }</span>
+        }()
+        <span class="cov8" title="1">if d.shouldDropDatabase() </span><span class="cov8" title="1">{
+                if err := d.operationState.runDatabaseOperation(func() error </span><span class="cov8" title="1">{ return drop(context.Background()) }</span>); err != nil <span class="cov0" title="0">{
+                        d.t.Logf("failed to drop database %s: %v", d.databaseName, err)
+                }</span>
+        }
+}
+
+// GetMongoDatabaseV2 initializes a test MongoDB database, applies migrations, and returns a database connection.
+//
+//nolint:dupl // similar code, but with different drivers and options.
+func GetMongoDatabaseV2(tb testing.TB, dsn string, opt ...Option) (*mongo.Database, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+
+        ctx := context.Background()
+
+        url, err := parseURL(dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("failed to parse dsn: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">optPrepared := make([]Option, 0, len(opt))
+        optPrepared = append(optPrepared,
+                WithDockerRepository("mongo"),
+                WithDockerImage("latest"),
+        )
+        if url.User != "" </span><span class="cov8" title="1">{
+                optPrepared = append(optPrepared,
+                        WithDockerEnv([]string{
+                                fmt.Sprintf("MONGO_INITDB_ROOT_USERNAME=%s", url.User),
+                                fmt.Sprintf("MONGO_INITDB_ROOT_PASSWORD=%s", url.Password),
+                        }))
+        }</span>
+
+        <span class="cov8" title="1">optPrepared = append(optPrepared, opt...)
+
+        tDB := newTDB(ctx, tb, mongoDriverName, dsn, optPrepared)
+
+        client, err := tDB.connectMongoDBv2(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot connect to mongo: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">tb.Cleanup(func() </span><span class="cov8" title="1">{ tDB.cleanupMongoDatabase(client.Disconnect, tDB.dropMongoDBv2) }</span>)
+
+        <span class="cov8" title="1">return client.Database(tDB.databaseName), tDB</span>
+}
+
+// dropMongoDBv2 uses a fresh client because the test may have disconnected its own.
+func (d *testDB) dropMongoDBv2(ctx context.Context) error <span class="cov8" title="1">{
+        client, err := d.connectMongoDBv2(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("connect to mongo for cleanup: %w", err)
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if disconnectErr := client.Disconnect(ctx); disconnectErr != nil </span><span class="cov0" title="0">{
+                        d.t.Logf("cannot disconnect mongo cleanup client: %v", disconnectErr)
+                }</span>
+        }()
+        <span class="cov8" title="1">return client.Database(d.databaseName).Drop(ctx)</span>
+}
+
+// connectMongoDBv2 connects to MongoDB with retries.
+func (d *testDB) connectMongoDBv2(ctx context.Context) (*mongo.Client, error) <span class="cov8" title="1">{
+        var (
+                client *mongo.Client
+                err    error
+        )
+
+        url := d.url.replaceDatabase(d.databaseName)
+        dsn := url.string(false)
+
+        err = d.retryConnect(ctx, dsn, func() error </span><span class="cov8" title="1">{
+                client, err = mongo.Connect(options.Client().ApplyURI(dsn))
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("mongo connect: %w", err)
+                }</span>
+
+                <span class="cov8" title="1">if err = client.Ping(ctx, nil); err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("mongo ping: %w", err)
+                }</span>
+
+                <span class="cov8" title="1">return nil</span>
+        })
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("connect mongo url (%s): %w", url.string(true), err)
+        }</span>
+
+        <span class="cov8" title="1">return client, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file6" style="display: none">package testdock
+
+import (
+        "database/sql"
+        "fmt"
+        "testing"
+
+        _ "github.com/go-sql-driver/mysql" // mysql driver
+)
+
+// GetMySQLConn inits a test mysql database, applies migrations.
+// Use user root for docker test database.
+func GetMySQLConn(tb testing.TB, dsn string, opt ...Option) (*sql.DB, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+
+        url, err := parseURL(dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("failed to parse dsn: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">optPrepared := make([]Option, 0, len(opt))
+
+        optPrepared = append(optPrepared,
+                WithDockerRepository("mysql"),
+                WithDockerImage("9.1.0"),
+                WithDockerEnv([]string{
+                        fmt.Sprintf("MYSQL_ROOT_PASSWORD=%s", url.Password),
+                        fmt.Sprintf("MYSQL_DATABASE=%s", url.Database),
+                }),
+        )
+
+        optPrepared = append(optPrepared, opt...)
+
+        return GetSQLConn(tb, "mysql", dsn, optPrepared...)</span>
+}
+</pre>
+		
+		<pre class="file" id="file7" style="display: none">package testdock
+
+import (
+        "errors"
+        "fmt"
+        "maps"
+        "os"
+        "slices"
+        "strconv"
+        "strings"
+        "time"
+
+        "github.com/google/uuid"
+        "github.com/n-r-w/ctxlog"
+)
+
+//nolint:gosec // we use hardcoded credentials for testing purposes, which is not a security issue.
+const (
+        // DefaultMongoDSN - default mongodb connection string.
+        DefaultMongoDSN = "mongodb://testuser:secret@127.0.0.1:27017/testdb?authSource=admin"
+        // DefaultMySQLDSN - default mysql connection string.
+        DefaultMySQLDSN = "root:secret@tcp(127.0.0.1:3306)/test_db"
+        // DefaultPostgresDSN - default postgres connection string.
+        DefaultPostgresDSN = "postgres://postgres:secret@127.0.0.1:5432/postgres?sslmode=disable"
+)
+
+// RunMode defines the run mode of the test database.
+type RunMode int
+
+const (
+        // RunModeUnknown - unknown run mode.
+        RunModeUnknown RunMode = 0
+        // RunModeDocker - run the tests in docker.
+        RunModeDocker RunMode = 1
+        // RunModeExternal - run the tests in external database.
+        RunModeExternal RunMode = 2
+        // RunModeAuto - checks the environment variable TESTDOCK_DSN_[DRIVER]. If it is set,
+        // then RunModeExternal, otherwise RunModeDocker.
+        // If TESTDOCK_DSN_[DRIVER] is set and RunModeAuto, WithDSN option is ignored.
+        // For example, for postgres pgx driver:
+        //   TESTDOCK_DSN_PGX=postgres://postgres:secret@localhost:5432/postgres&amp;sslmode=disable
+        RunModeAuto RunMode = 3
+)
+
+// Option option for creating a test database.
+type Option func(*testDB)
+
+// WithMode sets the mode for the test database.
+// The default is RunModeAuto.
+func WithMode(mode RunMode) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.mode = mode
+        }</span>
+}
+
+// WithDockerRepository sets the name of docker hub repository.
+// Required for RunModeDocker or RunModeAuto with empty environment variable TESTDOCK_DSN_[DRIVER].
+func WithDockerRepository(dockerRepository string) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.dockerRepository = dockerRepository
+        }</span>
+}
+
+// WithDockerImage sets the name of the docker image.
+// The default is `latest`.
+func WithDockerImage(dockerImage string) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.dockerImage = dockerImage
+        }</span>
+}
+
+// WithDockerSocketEndpoint sets the docker socket endpoint for connecting to the docker daemon.
+// The default is autodetect.
+func WithDockerSocketEndpoint(dockerSocketEndpoint string) Option <span class="cov0" title="0">{
+        return func(o *testDB) </span><span class="cov0" title="0">{
+                o.dockerSocketEndpoint = dockerSocketEndpoint
+        }</span>
+}
+
+// WithDockerPort sets the port for connecting to database in docker.
+// The default is the port from the DSN.
+func WithDockerPort(dockerPort int) Option <span class="cov0" title="0">{
+        return func(o *testDB) </span><span class="cov0" title="0">{
+                o.dockerPort = dockerPort
+        }</span>
+}
+
+// WithDockerCmd sets the arguments passed to the Docker image entrypoint.
+func WithDockerCmd(cmd []string) Option <span class="cov8" title="1">{
+        cmd = slices.Clone(cmd)
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.dockerCmd = cmd
+                o.dockerCmdOverride = true
+        }</span>
+}
+
+// WithDockerTmpfs mounts tmpfs at the given container paths with Docker mount options.
+func WithDockerTmpfs(tmpfs map[string]string) Option <span class="cov8" title="1">{
+        tmpfs = maps.Clone(tmpfs)
+        return func(o *testDB) </span><span class="cov8" title="1">{ o.dockerTmpfs = tmpfs }</span>
+}
+
+// WithMaxParallelOperations sets the shared database lifecycle limit for the resolved DSN.
+func WithMaxParallelOperations(limit int) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.maxParallelOperations = limit
+                o.parallelOperationsSet = true
+        }</span>
+}
+
+// WithRetryTimeout sets the maximum backoff interval for retryable database operations.
+// The default is 3 second. Must be less than totalRetryDuration.
+func WithRetryTimeout(retryTimeout time.Duration) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.retryTimeout = retryTimeout
+        }</span>
+}
+
+// WithTotalRetryDuration sets the total retry duration.
+// The default is 30 seconds. Must be greater than retryTimeout.
+func WithTotalRetryDuration(totalRetryDuration time.Duration) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.totalRetryDuration = totalRetryDuration
+        }</span>
+}
+
+// WithCloseTimeout sets the timeout for closing returned resources during cleanup.
+// The default is 30 seconds. The timeout must be greater than 0.
+// The timeout covers pgxpool.Pool.Close, sql.DB.Close, and mongo.Client.Disconnect.
+// It does not cover SQL DROP DATABASE, MongoDB Drop, or Docker cleanup.
+func WithCloseTimeout(closeTimeout time.Duration) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.closeTimeout = closeTimeout
+        }</span>
+}
+
+// WithLogger sets the logger for the test database.
+// The default is logger from testing.TB.
+func WithLogger(logger ctxlog.ILogger) Option <span class="cov0" title="0">{
+        return func(o *testDB) </span><span class="cov0" title="0">{
+                o.logger = logger
+        }</span>
+}
+
+// WithMigrations sets the directory and factory for the migrations.
+func WithMigrations(migrationsDir string, migrateFactory MigrateFactory) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.migrationsDir = migrationsDir
+                o.migrateFactory = migrateFactory
+                o.hasMigrationTargetVersion = false
+                o.migrationTargetVersion = 0
+        }</span>
+}
+
+// WithMigrationsToVersion applies migrations up to and including the target version.
+// The version is the numeric file prefix before "_", including timestamp prefixes.
+// Custom factories must return a migrator that implements VersionedMigrator.
+func WithMigrationsToVersion(migrationsDir string, migrateFactory MigrateFactory, version int64) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.migrationsDir = migrationsDir
+                o.migrateFactory = migrateFactory
+                o.hasMigrationTargetVersion = true
+                o.migrationTargetVersion = version
+        }</span>
+}
+
+// WithDockerEnv sets the environment variables for the docker container.
+// The default is empty.
+func WithDockerEnv(dockerEnv []string) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.dockerEnv = dockerEnv
+        }</span>
+}
+
+// WithUnsetProxyEnv unsets the proxy environment variables.
+// The default is false.
+func WithUnsetProxyEnv(unsetProxyEnv bool) Option <span class="cov0" title="0">{
+        return func(o *testDB) </span><span class="cov0" title="0">{
+                o.unsetProxyEnv = unsetProxyEnv
+        }</span>
+}
+
+// WithPrepareCleanUp sets the function for prepare to delete temporary test database.
+// The default is empty, but `GetPgxPool` and `GetPqConn` use it
+// to automatically apply cleanup handlers to disconnect all users from the database
+// before cleaning up.
+func WithPrepareCleanUp(prepareCleanUp PrepareCleanUp) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.prepareCleanUp = append(o.prepareCleanUp, prepareCleanUp)
+        }</span>
+}
+
+// WithConnectDatabase sets the name of the database to connect to.
+// The default will be take from the DSN.
+func WithConnectDatabase(connectDatabase string) Option <span class="cov8" title="1">{
+        return func(o *testDB) </span><span class="cov8" title="1">{
+                o.connectDatabase = connectDatabase
+                o.connectDatabaseOverride = true
+        }</span>
+}
+
+// prepareOptions resolves and validates configuration before connecting to the server.
+func (d *testDB) prepareOptions(driver string, options []Option) error <span class="cov8" title="1">{
+        for _, o := range options </span><span class="cov8" title="1">{
+                o(d)
+        }</span>
+
+        <span class="cov8" title="1">if err := d.prepareParallelOperations(); err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+        <span class="cov8" title="1">if d.totalRetryDuration &lt;= d.retryTimeout </span><span class="cov0" title="0">{
+                return errors.New("totalRetryDuration must be greater than retryTimeout")
+        }</span>
+        <span class="cov8" title="1">if d.closeTimeout &lt;= 0 </span><span class="cov8" title="1">{
+                return errors.New("closeTimeout must be greater than 0")
+        }</span>
+
+        <span class="cov8" title="1">if d.driver == "" </span><span class="cov0" title="0">{
+                return errors.New("driver is empty")
+        }</span>
+
+        <span class="cov8" title="1">if d.mode == RunModeAuto </span><span class="cov8" title="1">{
+                dsnEnv := os.Getenv(fmt.Sprintf("TESTDOCK_DSN_%s", strings.ToUpper(driver)))
+                if dsnEnv != "" </span><span class="cov0" title="0">{
+                        d.dsn = dsnEnv
+                        d.mode = RunModeExternal
+                }</span> else<span class="cov8" title="1"> {
+                        d.mode = RunModeDocker
+                }</span>
+        }
+
+        <span class="cov8" title="1">if d.dsn == "" </span><span class="cov0" title="0">{
+                return errors.New("dsn is empty")
+        }</span>
+
+        <span class="cov8" title="1">p, err := parseURL(d.dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("parse dsn: %w", err)
+        }</span>
+        <span class="cov8" title="1">d.url = p
+        d.dsnNoPass = p.string(true)
+
+        if !d.connectDatabaseOverride &amp;&amp; d.connectDatabase == "" </span><span class="cov8" title="1">{
+                d.connectDatabase = p.Database
+        }</span>
+
+        <span class="cov8" title="1">if d.mode == RunModeDocker </span><span class="cov8" title="1">{
+                if err = d.prepareDockerOptions(p); err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+        }
+
+        <span class="cov8" title="1">dbName := fmt.Sprintf("t_%s_%s", time.Now().Format("2006_0102_1504_05"), uuid.New().String())
+        d.databaseName = strings.ReplaceAll(dbName, "-", "")
+
+        return d.validateMigrationOptions()</span>
+}
+
+// prepareParallelOperations uses a valid environment default unless an explicit limit was supplied.
+func (d *testDB) prepareParallelOperations() error <span class="cov8" title="1">{
+        if !d.parallelOperationsSet </span><span class="cov8" title="1">{
+                d.maxParallelOperations = maxParallelDatabaseOperations
+                if limit, err := strconv.Atoi(os.Getenv("TESTDOCK_MAX_PARALLEL_OPERATIONS")); err == nil &amp;&amp; limit &gt; 0 </span><span class="cov8" title="1">{
+                        d.maxParallelOperations = limit
+                }</span>
+        }
+        <span class="cov8" title="1">if d.maxParallelOperations &lt;= 0 </span><span class="cov8" title="1">{
+                return errors.New("max parallel operations must be greater than 0")
+        }</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+// validateMigrationOptions checks configuration before starting a migration.
+func (d *testDB) validateMigrationOptions() error <span class="cov8" title="1">{
+        if (d.migrateFactory == nil) != (d.migrationsDir == "") </span><span class="cov0" title="0">{
+                return errors.New("MigrateFactory and migrationsDir must be set together")
+        }</span>
+        <span class="cov8" title="1">if d.hasMigrationTargetVersion &amp;&amp; d.migrationsDir == "" </span><span class="cov0" title="0">{
+                return errors.New("migration target version requires migrationsDir and MigrateFactory")
+        }</span>
+        <span class="cov8" title="1">if d.hasMigrationTargetVersion </span><span class="cov8" title="1">{
+                if err := validateMigrationVersion(d.migrationTargetVersion); err != nil </span><span class="cov8" title="1">{
+                        return fmt.Errorf("migration target version: %w", err)
+                }</span>
+        }
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// prepareDockerOptions validates and fills Docker-specific options.
+func (d *testDB) prepareDockerOptions(p *dbURL) error <span class="cov8" title="1">{
+        if d.dockerRepository == "" </span><span class="cov0" title="0">{
+                return errors.New("dockerRepository is empty")
+        }</span>
+        <span class="cov8" title="1">if d.dockerImage == "" </span><span class="cov8" title="1">{
+                d.dockerImage = "latest"
+        }</span>
+        <span class="cov8" title="1">if !d.dockerCmdOverride &amp;&amp; d.dockerRepository == postgresName &amp;&amp;
+                (d.driver == pgxDriverName || d.driver == postgresDriverName) </span><span class="cov8" title="1">{
+                d.dockerCmd = postgresDockerCommand()
+        }</span>
+        <span class="cov8" title="1">if d.dockerPort &gt; 0 </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">d.dockerPort = p.Port
+        if d.dockerPort &lt;= 0 </span><span class="cov0" title="0">{
+                return errors.New("dockerPort must be greater than 0")
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file8" style="display: none">package testdock
+
+import (
+        "context"
+        "database/sql"
+        "fmt"
+        "testing"
+
+        "github.com/jackc/pgx/v5/pgxpool"
+
+        _ "github.com/jackc/pgx/v5/stdlib" // pgx postgres driver
+        _ "github.com/lib/pq"              // pq postgres driver
+)
+
+const (
+        // pgxDriverName identifies the pgx database/sql driver and migration adapter.
+        pgxDriverName = "pgx"
+        // postgresName is the name used by lib/pq, the official Docker repository, and the server executable.
+        postgresName = "postgres"
+        // postgresDriverName identifies the lib/pq database/sql driver and migration adapter.
+        postgresDriverName = postgresName
+)
+
+// GetPgxPool inits a test postgresql (pgx driver) database, applies migrations,
+// and returns pgx connection pool to the database.
+func GetPgxPool(tb testing.TB, dsn string, opt ...Option) (*pgxpool.Pool, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+
+        ctx := context.Background()
+
+        tDB := newTDB(ctx, tb, pgxDriverName, dsn, getPostgresOptions(tb, dsn, opt...))
+
+        return tDB.openTestPgxPool(ctx)
+}</span>
+
+// openTestPgxPool closes the returned pool before the database cleanup runs.
+func (d *testDB) openTestPgxPool(ctx context.Context) (*pgxpool.Pool, Informer) <span class="cov8" title="1">{
+        d.t.Helper()
+        pool, err := d.connectPgxDB(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                d.t.Fatalf("cannot connect to postgres: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">d.t.Cleanup(func() </span><span class="cov8" title="1">{
+                if closeErr := d.closePgxPool(pool, "pgxpool"); closeErr != nil </span><span class="cov0" title="0">{
+                        d.t.Errorf("%v", closeErr)
+                }</span>
+        })
+        <span class="cov8" title="1">return pool, d</span>
+}
+
+// closePgxPool bounds release of PostgreSQL connections and reports outstanding leases.
+func (d *testDB) closePgxPool(pool *pgxpool.Pool, label string) error <span class="cov8" title="1">{
+        return closeResourceWithTimeout(d.closeTimeout, func() error </span><span class="cov8" title="1">{
+                pool.Close()
+                return nil
+        }</span>, func() string <span class="cov0" title="0">{
+                return d.closeTimeoutDetails(label, snapshotPgxPoolStats(pool))
+        }</span>)
+}
+
+// GetPqConn inits a test postgresql (pq driver) database, applies migrations,
+// and returns sql connection to the database.
+func GetPqConn(ctx context.Context, tb testing.TB, dsn string, opt ...Option) (*sql.DB, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+
+        tDB := newTDB(ctx, tb, postgresDriverName, dsn, getPostgresOptions(tb, dsn, opt...))
+
+        db, err := tDB.connectSQLDB(ctx, true)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot connect to postgres: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">tb.Cleanup(func() </span><span class="cov8" title="1">{
+                if closeErr := closeResourceWithTimeout(tDB.closeTimeout, db.Close, func() string </span><span class="cov0" title="0">{
+                        return tDB.closeTimeoutDetails("postgres sql connection", nil)
+                }</span>); closeErr != nil <span class="cov0" title="0">{
+                        tb.Errorf("%v", closeErr)
+                }</span>
+        })
+
+        <span class="cov8" title="1">return db, tDB</span>
+}
+
+// snapshotPgxPoolStats captures the pgxpool counters required for close-timeout diagnostics.
+func snapshotPgxPoolStats(pool *pgxpool.Pool) *pgxPoolCloseStats <span class="cov0" title="0">{
+        stats := pool.Stat()
+        return &amp;pgxPoolCloseStats{
+                AcquiredConns:     stats.AcquiredConns(),
+                IdleConns:         stats.IdleConns(),
+                TotalConns:        stats.TotalConns(),
+                ConstructingConns: stats.ConstructingConns(),
+                MaxConns:          stats.MaxConns(),
+        }
+}</span>
+
+// connectPgxDB connects to the database with retries using pgx.
+func (d *testDB) connectPgxDB(ctx context.Context) (*pgxpool.Pool, error) <span class="cov8" title="1">{
+        var db *pgxpool.Pool
+        dbURL := d.url.replaceDatabase(d.databaseName)
+        d.logger.Info(ctx, "connecting to test database", "url", dbURL.string(true))
+
+        dsn := dbURL.string(false)
+        err := d.retryConnect(ctx, dsn, func() (err error) </span><span class="cov8" title="1">{
+                db, err = pgxpool.New(ctx, dsn)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov8" title="1">if err = db.Ping(ctx); err != nil </span><span class="cov0" title="0">{
+                        db.Close()
+                        return err
+                }</span>
+                <span class="cov8" title="1">return nil</span>
+        })
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("connect postgres url (%s): %w", dbURL.string(true), err)
+        }</span>
+
+        <span class="cov8" title="1">return db, nil</span>
+}
+
+// postgresDisconnectQuery terminates sessions that could block a database rename or drop.
+const postgresDisconnectQuery = `SELECT pg_terminate_backend(pid)
+        FROM pg_stat_activity WHERE datname = $1 AND pid &lt;&gt; pg_backend_pid()`
+
+// disconnectUsers disconnects users before deleting the database.
+func disconnectUsers(db *sql.DB, databaseName string) error <span class="cov8" title="1">{
+        _, err := db.ExecContext(context.Background(), postgresDisconnectQuery, databaseName)
+        return err
+}</span>
+
+// postgresDockerCommand tunes disposable containers using the official Postgres image.
+func postgresDockerCommand() []string <span class="cov8" title="1">{
+        const setting = "-c"
+        return []string{postgresName, setting, "max_connections=1000", setting, "fsync=off",
+                setting, "full_page_writes=off", setting, "synchronous_commit=off", setting, "checkpoint_timeout=1h"}
+}</span>
+
+// getPostgresOptions returns the options for the postgresql database.
+func getPostgresOptions(tb testing.TB, dsn string, opt ...Option) []Option <span class="cov8" title="1">{
+        tb.Helper()
+
+        optPrepared := make([]Option, 0, len(opt))
+        optPrepared = append(optPrepared,
+                WithDockerRepository(postgresName),
+                WithPrepareCleanUp(disconnectUsers),
+        )
+
+        // A Docker DSN supplies image initialization settings. Auto may instead use an external DSN
+        // from the environment, so validate the input only after resolving the mode.
+        if url, err := parseURL(dsn); err == nil </span><span class="cov8" title="1">{
+                optPrepared = append(optPrepared, WithDockerEnv([]string{
+                        fmt.Sprintf("POSTGRES_USER=%s", url.User),
+                        fmt.Sprintf("POSTGRES_PASSWORD=%s", url.Password),
+                        fmt.Sprintf("POSTGRES_DB=%s", url.Database),
+                }))
+        }</span>
+        <span class="cov8" title="1">optPrepared = append(optPrepared, opt...)
+
+        return optPrepared</span>
+}
+</pre>
+		
+		<pre class="file" id="file9" style="display: none">package testdock
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "slices"
+        "time"
+
+        "github.com/cenkalti/backoff/v5"
+        "github.com/n-r-w/ctxlog"
+)
+
+// postgresTooManyClientsSQLState identifies PostgreSQL connection-capacity rejection.
+const postgresTooManyClientsSQLState = "53300"
+
+// postgresObjectInUseSQLState identifies a database blocked by existing sessions.
+const postgresObjectInUseSQLState = "55006"
+
+// newRetryBackoff starts promptly and increases the delay during sustained failures.
+func newRetryBackoff(interval time.Duration) *backoff.ExponentialBackOff <span class="cov8" title="1">{
+        const (
+                initial    = 50 * time.Millisecond
+                multiplier = 2
+                jitter     = 0.2
+        )
+        return &amp;backoff.ExponentialBackOff{
+                InitialInterval:     min(initial, interval),
+                RandomizationFactor: jitter,
+                Multiplier:          multiplier,
+                MaxInterval:         interval,
+        }
+}</span>
+
+// sqlStateError exposes a database error code without coupling retry logic to a specific driver.
+type sqlStateError interface {
+        SQLState() string
+}
+
+// retryPostgresOperation retries PostgreSQL capacity errors and operation-specific SQLSTATEs.
+func retryPostgresOperation(
+        ctx context.Context,
+        logger ctxlog.ILogger,
+        retryTimeout, totalRetryDuration time.Duration,
+        operationName string,
+        operation func() error,
+        additionalStates ...string,
+) error <span class="cov8" title="1">{
+        retryable := func(err error) bool </span><span class="cov8" title="1">{
+                return hasSQLState(err, postgresTooManyClientsSQLState) ||
+                        slices.ContainsFunc(additionalStates, func(state string) bool </span><span class="cov8" title="1">{ return hasSQLState(err, state) }</span>)
+        }
+        <span class="cov8" title="1">var attempt int
+        wrappedOperation := func() (struct{}, error) </span><span class="cov8" title="1">{
+                err := operation()
+                if err == nil </span><span class="cov8" title="1">{
+                        return struct{}{}, nil
+                }</span>
+                <span class="cov8" title="1">if !retryable(err) </span><span class="cov8" title="1">{
+                        return struct{}{}, backoff.Permanent(err)
+                }</span>
+
+                <span class="cov8" title="1">attempt++
+                logger.Info(ctx, "retrying postgres operation", "operation", operationName, "attempt", attempt, "error", err)
+                return struct{}{}, err</span>
+        }
+
+        <span class="cov8" title="1">_, err := backoff.Retry(
+                ctx,
+                wrappedOperation,
+                backoff.WithBackOff(newRetryBackoff(retryTimeout)),
+                backoff.WithMaxElapsedTime(totalRetryDuration),
+        )
+        if err == nil || !retryable(err) </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">return fmt.Errorf("%s retry failed after %d attempts: %w", operationName, attempt, err)</span>
+}
+
+// hasSQLState checks wrapped driver errors through their common SQLSTATE contract.
+func hasSQLState(err error, state string) bool <span class="cov8" title="1">{
+        var stateErr sqlStateError
+        return errors.As(err, &amp;stateErr) &amp;&amp; stateErr.SQLState() == state
+}</span>
+</pre>
+		
+		<pre class="file" id="file10" style="display: none">package testdock
+
+import (
+        "context"
+        "database/sql"
+        "errors"
+        "fmt"
+        "strings"
+        "sync"
+        "testing"
+
+        "github.com/google/uuid"
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+// SharedPostgresTemplate describes a prepared PostgreSQL database reusable across tests and processes.
+// Different migration factories or setup behavior on the same files must use distinct template keys.
+type SharedPostgresTemplate struct {
+        dsn    string                 // unresolved server connection string
+        config postgresTemplateConfig // immutable preparation and identity options
+}
+
+// NewSharedPostgresTemplate creates a descriptor without opening connections or running setup.
+func NewSharedPostgresTemplate(dsn string, options ...PostgresTemplateOption) *SharedPostgresTemplate <span class="cov8" title="1">{
+        var config postgresTemplateConfig
+        for _, option := range options </span><span class="cov8" title="1">{
+                option(&amp;config)
+        }</span>
+        <span class="cov8" title="1">return &amp;SharedPostgresTemplate{dsn: dsn, config: config}</span>
+}
+
+// GetPgxPool returns an isolated clone and drops it when tb completes.
+func (t *SharedPostgresTemplate) GetPgxPool(tb testing.TB) (*pgxpool.Pool, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+        if t.config.setup != nil &amp;&amp; t.config.key == "" </span><span class="cov0" title="0">{
+                tb.Fatal("WithPostgresTemplateSetup requires a non-empty WithPostgresTemplateKey for a shared template")
+        }</span>
+        <span class="cov8" title="1">db := resolveReusablePostgres(tb, t.dsn, t.config.databaseOptions)
+        files, err := db.readTemplateMigrations()
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot read shared postgres template migrations: %v", err)
+        }</span>
+        <span class="cov8" title="1">digest := db.templateFingerprint(t.config.key, files, db.migrationTargetVersion, true)
+        name := "td_tpl_" + digest.short(templateNameDigestLength)
+        ctx := tb.Context()
+        state := db.concurrencyState()
+        if err = db.prepareInfrastructure(ctx, state); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot prepare shared postgres template server: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">key := reusableTemplateKey{server: db.templateServerKey(), name: name}
+        buildScope := templateBuildKey{server: key.server, scope: key.name}
+        if err = db.ensureReusableTemplate(ctx, state, key, buildScope, digest.lockKey(), t.config.setup, nil); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot prepare shared postgres template: %v", err)
+        }</span>
+        <span class="cov8" title="1">return db.openTemplateClone(ctx, state, name)</span>
+}
+
+// WithPostgresTemplateKey assigns a stable identity to a shared template's migration and setup behavior.
+// Use a distinct key if a different factory or setup would produce different database state.
+func WithPostgresTemplateKey(key string) PostgresTemplateOption <span class="cov8" title="1">{
+        return func(config *postgresTemplateConfig) </span><span class="cov8" title="1">{ config.key = key }</span>
+}
+
+// reusableTemplateKey identifies a published database on one server.
+type reusableTemplateKey struct {
+        server string // Docker container ID or resolved administrating DSN without password
+        name   string // deterministic name of the published database
+}
+
+// templateBuildKey identifies the scope serialized during local builds.
+type templateBuildKey struct {
+        server string // server hosting the source databases
+        scope  string // single template name or directory of a versioned cascade
+}
+
+// templateBuildState protects a group of builds and their prior version metadata.
+type templateBuildState struct {
+        mu       sync.Mutex                      // serializes build and registry use
+        versions map[string]builtTemplateVersion // previously published candidates by database name
+}
+
+//nolint:gochecknoglobals // A process cache coordinates independent descriptors and top-level tests.
+var (
+        // templateRegistryMu protects the ready cache and build-state index.
+        templateRegistryMu sync.RWMutex
+        // sharedTemplateReady contains only fully published template names.
+        sharedTemplateReady = make(map[reusableTemplateKey]struct{})
+        // templateBuildStates indexes local build locks and version metadata.
+        templateBuildStates = make(map[templateBuildKey]*templateBuildState)
+)
+
+// templateReady checks published state without taking the build lock or opening a connection.
+func templateReady(key reusableTemplateKey) bool <span class="cov8" title="1">{
+        templateRegistryMu.RLock()
+        defer templateRegistryMu.RUnlock()
+        _, ok := sharedTemplateReady[key]
+        return ok
+}</span>
+
+// templateBuildStateFor obtains the shared local lock for a build scope.
+func templateBuildStateFor(key templateBuildKey) *templateBuildState <span class="cov8" title="1">{
+        templateRegistryMu.Lock()
+        defer templateRegistryMu.Unlock()
+        state, ok := templateBuildStates[key]
+        if !ok </span><span class="cov8" title="1">{
+                state = &amp;templateBuildState{mu: sync.Mutex{}, versions: nil}
+                templateBuildStates[key] = state
+        }</span>
+        <span class="cov8" title="1">return state</span>
+}
+
+// resolveReusablePostgres builds a descriptor without acquiring a server lease or creating a database.
+func resolveReusablePostgres(tb testing.TB, dsn string, options []Option) *testDB <span class="cov8" title="1">{
+        tb.Helper()
+        db := newDatabaseConfig(tb, pgxDriverName, dsn)
+        if err := db.prepareOptions(pgxDriverName, getPostgresOptions(tb, dsn, options...)); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot configure reusable postgres template: %v", err)
+        }</span>
+        <span class="cov8" title="1">return db</span>
+}
+
+// templateServerKey separates external DSNs from Docker containers, including container replacements.
+func (d *testDB) templateServerKey() string <span class="cov8" title="1">{
+        if d.mode == RunModeDocker </span><span class="cov8" title="1">{
+                return "docker:" + d.dockerContainerID
+        }</span>
+        <span class="cov8" title="1">return "ext:" + d.url.replaceDatabase(d.connectDatabase).string(true)</span>
+}
+
+// openTemplateClone creates and drops physical clones in both run modes.
+func (d *testDB) openTemplateClone(
+        ctx context.Context, state *databaseConcurrencyState, source string,
+) (*pgxpool.Pool, Informer) <span class="cov8" title="1">{
+        d.t.Helper()
+        clone := *d
+        // The original descriptor's Docker lease outlives the clone's pool and database cleanup.
+        clone.mode = RunModeExternal
+        clone.databaseTemplate = source
+        clone.migrationsDir = ""
+        clone.migrateFactory = nil
+        if err := clone.prepareDatabase(ctx, state); err != nil </span><span class="cov0" title="0">{
+                d.t.Fatalf("cannot create postgres template clone: %v", err)
+        }</span>
+        <span class="cov8" title="1">return clone.openTestPgxPool(ctx)</span>
+}
+
+// ensureReusableTemplate publishes at most one database per identity, even across processes.
+func (d *testDB) ensureReusableTemplate(
+        ctx context.Context, state *databaseConcurrencyState, key reusableTemplateKey, scope templateBuildKey,
+        lockKey int64, setup PostgresTemplateSetup, cascade *versionedTemplateBuild,
+) error <span class="cov8" title="1">{
+        if templateReady(key) </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+        <span class="cov8" title="1">build := templateBuildStateFor(scope)
+        build.mu.Lock()
+        defer build.mu.Unlock()
+        if templateReady(key) </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+        // Admit before opening an admin session; release only after staging and session cleanup.
+        <span class="cov8" title="1">err := state.runDatabaseOperation(func() error </span><span class="cov8" title="1">{
+                return d.withTemplateAdvisoryLock(ctx, lockKey, func(conn *sql.Conn) error </span><span class="cov8" title="1">{
+                        exists, checkErr := postgresDatabaseExists(ctx, conn, key.name)
+                        if checkErr != nil || exists </span><span class="cov0" title="0">{
+                                return checkErr
+                        }</span>
+                        <span class="cov8" title="1">var source string
+                        if cascade != nil </span><span class="cov8" title="1">{
+                                source, checkErr = cascade.previousTemplate(ctx, conn, d, build)
+                                if checkErr != nil </span><span class="cov0" title="0">{
+                                        return checkErr
+                                }</span>
+                        }
+                        <span class="cov8" title="1">return d.publishReusableTemplate(ctx, conn, key.name, source, setup)</span>
+                })
+        })
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">if cascade != nil </span><span class="cov8" title="1">{
+                cascade.record(build, key.name)
+        }</span>
+        <span class="cov8" title="1">templateRegistryMu.Lock()
+        sharedTemplateReady[key] = struct{}{}
+        templateRegistryMu.Unlock()
+        return nil</span>
+}
+
+// withTemplateAdvisoryLock keeps acquisition, publication and release on a single SQL session.
+func (d *testDB) withTemplateAdvisoryLock(ctx context.Context, key int64, operation func(*sql.Conn) error) error <span class="cov8" title="1">{
+        admin, err := d.connectSQLDB(ctx, false)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">defer admin.Close() //nolint:errcheck // The operation result takes priority over releasing a local handle.
+        var conn *sql.Conn
+        pin := func() error </span><span class="cov8" title="1">{
+                var connErr error
+                conn, connErr = admin.Conn(ctx)
+                return connErr
+        }</span>
+        <span class="cov8" title="1">err = retryPostgresOperation(ctx, d.logger, d.retryTimeout, d.totalRetryDuration, "pin postgres admin connection", pin)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("pin postgres admin connection: %w", err)
+        }</span>
+        <span class="cov8" title="1">defer conn.Close() //nolint:errcheck // Closing the admin pool also releases the session.
+        lock := func() error </span><span class="cov8" title="1">{
+                _, lockErr := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", key)
+                return lockErr
+        }</span>
+        <span class="cov8" title="1">err = retryPostgresOperation(ctx, d.logger, d.retryTimeout, d.totalRetryDuration, "lock postgres template", lock)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("lock postgres template: %w", err)
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.totalRetryDuration)
+                defer cancel()
+                if _, unlockErr := conn.ExecContext(cleanupCtx, "SELECT pg_advisory_unlock($1)", key); unlockErr != nil </span><span class="cov0" title="0">{
+                        d.logger.Info(cleanupCtx, "failed to unlock postgres template", "error", unlockErr)
+                }</span>
+        }()
+        <span class="cov8" title="1">return operation(conn)</span>
+}
+
+// postgresDatabaseExists checks the cluster catalog on a pinned admin session.
+func postgresDatabaseExists(ctx context.Context, conn *sql.Conn, name string) (bool, error) <span class="cov8" title="1">{
+        var exists bool
+        err := conn.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)", name).Scan(&amp;exists)
+        if err != nil </span><span class="cov0" title="0">{
+                return false, fmt.Errorf("check postgres database %s: %w", name, err)
+        }</span>
+        <span class="cov8" title="1">return exists, nil</span>
+}
+
+// stagingTemplateName creates a private database name safe to interpolate into DDL.
+func stagingTemplateName(template string) string <span class="cov8" title="1">{
+        const (
+                prefixLength = 8
+                uuidLength   = 12
+        )
+        identity := strings.TrimPrefix(template, "td_tpl_")
+        id := strings.ReplaceAll(uuid.NewString(), "-", "")
+        return "td_stg_" + identity[:prefixLength] + "_" + id[:uuidLength]
+}</span>
+
+// publishReusableTemplate prepares and publishes a staging database using the caller's slot.
+func (d *testDB) publishReusableTemplate(
+        ctx context.Context, conn *sql.Conn, name, previous string, setup PostgresTemplateSetup,
+) error <span class="cov8" title="1">{
+        stage := *d
+        stage.databaseName = stagingTemplateName(name)
+        stage.databaseTemplate = previous
+        if err := stage.executeCreateDatabase(ctx, conn.ExecContext); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">published := false
+        defer func() </span><span class="cov8" title="1">{
+                if published </span><span class="cov8" title="1">{
+                        return
+                }</span>
+                <span class="cov0" title="0">cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.totalRetryDuration)
+                defer cancel()
+                if err := stage.dropTemplateStage(cleanupCtx, conn); err != nil </span><span class="cov0" title="0">{
+                        d.logger.Info(cleanupCtx, "failed to drop postgres template staging database", "error", err)
+                }</span>
+        }()
+        <span class="cov8" title="1">if stage.migrationsDir != "" </span><span class="cov8" title="1">{
+                if err := stage.migrationsUp(ctx); err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+        }
+        <span class="cov8" title="1">if setup != nil </span><span class="cov8" title="1">{
+                if err := stage.runTemplateSetup(ctx, setup); err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+        }
+        <span class="cov8" title="1">if d.t.Failed() </span><span class="cov0" title="0">{
+                return errors.New("owning test failed during postgres template preparation")
+        }</span>
+        <span class="cov8" title="1">if err := stage.renameTemplateStage(ctx, conn, name); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">published = true
+        return nil</span>
+}
+
+// runTemplateSetup closes its pool even when setup terminates the current test goroutine.
+func (d *testDB) runTemplateSetup(ctx context.Context, setup PostgresTemplateSetup) (result error) <span class="cov8" title="1">{
+        pool, err := d.connectPgxDB(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{ result = d.closePgxPool(pool, "postgres template pgxpool") }</span>()
+        <span class="cov8" title="1">setup(d.t, pool, d)
+        return nil</span>
+}
+
+// postgresDuplicateDatabaseSQLState reports that another builder published the name first.
+const postgresDuplicateDatabaseSQLState = "42P04"
+
+// renameTemplateStage publishes the staging database, accepting a verified competing publication.
+func (d *testDB) renameTemplateStage(ctx context.Context, conn *sql.Conn, name string) error <span class="cov8" title="1">{
+        if _, err := conn.ExecContext(ctx, postgresDisconnectQuery, d.databaseName); err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("disconnect postgres staging sessions: %w", err)
+        }</span>
+        <span class="cov8" title="1">query := fmt.Sprintf("ALTER DATABASE %s RENAME TO %s", d.databaseName, name)
+        rename := func() error </span><span class="cov8" title="1">{
+                _, execErr := conn.ExecContext(ctx, query)
+                return execErr
+        }</span>
+        <span class="cov8" title="1">err := retryPostgresOperation(ctx, d.logger, d.retryTimeout, d.totalRetryDuration,
+                "rename postgres template", rename, postgresObjectInUseSQLState)
+        if !hasSQLState(err, postgresDuplicateDatabaseSQLState) </span><span class="cov8" title="1">{
+                return err
+        }</span>
+        <span class="cov8" title="1">if dropErr := d.dropTemplateStage(ctx, conn); dropErr != nil </span><span class="cov0" title="0">{
+                return dropErr
+        }</span>
+        <span class="cov8" title="1">exists, checkErr := postgresDatabaseExists(ctx, conn, name)
+        if checkErr != nil </span><span class="cov0" title="0">{
+                return checkErr
+        }</span>
+        <span class="cov8" title="1">if !exists </span><span class="cov0" title="0">{
+                return fmt.Errorf("postgres template %s missing after duplicate publication: %w", name, err)
+        }</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+// dropTemplateStage disconnects and removes staging state after a failed or superseded build.
+func (d *testDB) dropTemplateStage(ctx context.Context, conn *sql.Conn) error <span class="cov8" title="1">{
+        drop := func() error </span><span class="cov8" title="1">{
+                if _, err := conn.ExecContext(ctx, postgresDisconnectQuery, d.databaseName); err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov8" title="1">_, err := conn.ExecContext(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS %s", d.databaseName))
+                return err</span>
+        }
+        <span class="cov8" title="1">return retryPostgresOperation(ctx, d.logger, d.retryTimeout, d.totalRetryDuration,
+                "drop postgres staging database", drop, postgresObjectInUseSQLState)</span>
+}
+</pre>
+		
+		<pre class="file" id="file11" style="display: none">package testdock
+
+import (
+        "context"
+        "testing"
+
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+// PostgresTemplate owns a prepared PostgreSQL source for cloned test databases.
+// The testing.TB passed to NewPostgresTemplate controls the source lifetime.
+type PostgresTemplate struct {
+        source *testDB // immutable source whose testing.TB also owns shared Docker infrastructure
+}
+
+// PostgresTemplateOption configures one-time source database preparation.
+type PostgresTemplateOption func(*postgresTemplateConfig)
+
+// PostgresTemplateSetup prepares source data after automatic migrations finish.
+type PostgresTemplateSetup func(testing.TB, *pgxpool.Pool, Informer)
+
+// postgresTemplateConfig defines source preparation and reusable-template identity.
+type postgresTemplateConfig struct {
+        databaseOptions []Option              // source options; reusable clones inherit lifecycle settings
+        setup           PostgresTemplateSetup // optional state preparation copied into every clone
+        key             string                // stable identity for shared preparation behavior
+}
+
+// WithPostgresTemplateOptions configures the source database.
+// Reusable templates also use the server and lifecycle options for their clones.
+// Clones inherit the migrated state without applying migrations again.
+func WithPostgresTemplateOptions(options ...Option) PostgresTemplateOption <span class="cov8" title="1">{
+        return func(config *postgresTemplateConfig) </span><span class="cov8" title="1">{
+                config.databaseOptions = append(config.databaseOptions, options...)
+        }</span>
+}
+
+// WithPostgresTemplateSetup registers one-time source preparation after automatic migrations.
+// A shared template holds an operation slot during setup; use its supplied pool rather than calling
+// database helpers on the same DSN from the callback.
+func WithPostgresTemplateSetup(setup PostgresTemplateSetup) PostgresTemplateOption <span class="cov8" title="1">{
+        return func(config *postgresTemplateConfig) </span><span class="cov8" title="1">{
+                config.setup = setup
+        }</span>
+}
+
+// NewPostgresTemplate prepares a parent-owned PostgreSQL source database and closes every source
+// connection before allowing clones. Source cleanup runs after the parent and all its subtests end.
+func NewPostgresTemplate(
+        tb testing.TB,
+        dsn string,
+        options ...PostgresTemplateOption,
+) *PostgresTemplate <span class="cov8" title="1">{
+        tb.Helper()
+
+        // Resolve template-only options before creating the source database.
+        config := postgresTemplateConfig{
+                databaseOptions: nil,
+                setup:           nil,
+                key:             "",
+        }
+        for _, option := range options </span><span class="cov8" title="1">{
+                option(&amp;config)
+        }</span>
+
+        // Reuse the standard PostgreSQL lifecycle so Docker and external modes behave consistently.
+        <span class="cov8" title="1">ctx := context.Background()
+        source := newTDB(ctx, tb, pgxDriverName, dsn, getPostgresOptions(tb, dsn, config.databaseOptions...))
+
+        // The setup pool is never exposed because PostgreSQL requires a connection-free source database.
+        setupPool, err := source.connectPgxDB(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot connect to postgres template: %v", err)
+        }</span>
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if closeErr := source.closePgxPool(setupPool, "postgres template pgxpool"); closeErr != nil </span><span class="cov0" title="0">{
+                        tb.Fatalf("cannot close postgres template pool: %v", closeErr)
+                }</span>
+        }()
+
+        // Additional source state is created once and becomes part of every clone.
+        <span class="cov8" title="1">if config.setup != nil </span><span class="cov8" title="1">{
+                config.setup(tb, setupPool, source)
+        }</span>
+
+        <span class="cov8" title="1">return &amp;PostgresTemplate{source: source}</span>
+}
+
+// GetPgxPool creates an isolated physical clone and returns a pool owned by the child test.
+func (template *PostgresTemplate) GetPgxPool(tb testing.TB) (*pgxpool.Pool, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+
+        // The parent source keeps Docker infrastructure alive, so clones use its resolved server as an
+        // external PostgreSQL instance and drop their own databases during child cleanup.
+        resolvedDSN := template.source.url.string(false)
+        cloneOptions := getPostgresOptions(tb, resolvedDSN,
+                WithMode(RunModeExternal),
+                WithConnectDatabase(template.source.connectDatabase),
+                WithRetryTimeout(template.source.retryTimeout),
+                WithTotalRetryDuration(template.source.totalRetryDuration),
+                WithCloseTimeout(template.source.closeTimeout),
+        )
+
+        ctx := context.Background()
+        clone := newDatabaseConfig(tb, pgxDriverName, resolvedDSN)
+        clone.databaseTemplate = template.source.databaseName
+        if err := clone.prepareOptions(pgxDriverName, cloneOptions); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot configure postgres clone: %v", err)
+        }</span>
+
+        // The assigned Docker port must not create a separate limiter or reset the parent's live limit.
+        <span class="cov8" title="1">clone.maxParallelOperations = template.source.maxParallelOperations
+        clone.operationState = template.source.operationState
+        if err := clone.prepareDatabase(ctx, clone.operationState); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot create postgres template clone: %v", err)
+        }</span>
+        <span class="cov8" title="1">return clone.openTestPgxPool(ctx)</span>
+}
+</pre>
+		
+		<pre class="file" id="file12" style="display: none">package testdock
+
+import (
+        "cmp"
+        "crypto/sha256"
+        "encoding/binary"
+        "encoding/hex"
+        "fmt"
+        "hash"
+        "io/fs"
+        "os"
+        "path"
+        "slices"
+        "strconv"
+        "strings"
+)
+
+// templateNameDigestLength is the number of hex digits in a shared template name.
+const templateNameDigestLength = 16
+
+// templateMigration captures the exact content and numeric version of one migration file.
+type templateMigration struct {
+        path      string // slash-separated path relative to the migrations directory
+        version   int64  // numeric prefix, including version zero
+        versioned bool   // whether the filename has a valid numeric prefix
+        content   []byte // original, unnormalized bytes
+}
+
+// readTemplateMigrations snapshots files in deterministic relative-path order.
+func (d *testDB) readTemplateMigrations() ([]templateMigration, error) <span class="cov8" title="1">{
+        if d.migrationsDir == "" </span><span class="cov8" title="1">{
+                return nil, nil
+        }</span>
+        <span class="cov8" title="1">source := os.DirFS(d.migrationsDir)
+        var files []templateMigration
+        err := fs.WalkDir(source, ".", func(name string, entry fs.DirEntry, walkErr error) error </span><span class="cov8" title="1">{
+                if walkErr != nil </span><span class="cov0" title="0">{
+                        return walkErr
+                }</span>
+                <span class="cov8" title="1">if entry.IsDir() || !entry.Type().IsRegular() &amp;&amp; entry.Type()&amp;fs.ModeSymlink == 0 </span><span class="cov8" title="1">{
+                        return nil
+                }</span>
+                <span class="cov8" title="1">version, ok := migrationFileVersion(name)
+                file := templateMigration{path: name, version: version, versioned: ok, content: nil}
+                if !file.includedThrough(d.migrationTargetVersion) </span><span class="cov8" title="1">{
+                        return nil
+                }</span>
+                <span class="cov8" title="1">content, readErr := fs.ReadFile(source, name)
+                if readErr != nil </span><span class="cov0" title="0">{
+                        return readErr
+                }</span>
+                <span class="cov8" title="1">file.content = content
+                files = append(files, file)
+                return nil</span>
+        })
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("read migrations for postgres template: %w", err)
+        }</span>
+        <span class="cov8" title="1">slices.SortFunc(files, func(a, b templateMigration) int </span><span class="cov8" title="1">{ return cmp.Compare(a.path, b.path) }</span>)
+        <span class="cov8" title="1">return files, nil</span>
+}
+
+// includedThrough includes unversioned inputs conservatively and skips only known future migrations.
+func (m templateMigration) includedThrough(target int64) bool <span class="cov8" title="1">{
+        return target == 0 || !m.versioned || m.version &lt;= target
+}</span>
+
+// migrationFileVersion parses non-negative numeric prefixes used by Goose and golang-migrate.
+func migrationFileVersion(name string) (int64, bool) <span class="cov8" title="1">{
+        prefix, _, ok := strings.Cut(path.Base(name), "_")
+        if !ok || strings.Trim(prefix, "0123456789") != "" </span><span class="cov8" title="1">{
+                return 0, false
+        }</span>
+        <span class="cov8" title="1">version, err := strconv.ParseInt(prefix, 10, 64)
+        return version, err == nil</span>
+}
+
+// templateDigest identifies a reproducible snapshot of PostgreSQL preparation inputs.
+type templateDigest [sha256.Size]byte
+
+// short returns a lowercase hexadecimal identifier fragment.
+func (d templateDigest) short(length int) string <span class="cov8" title="1">{ return hex.EncodeToString(d[:])[:length] }</span>
+
+// lockKey maps the leading eight digest bytes into PostgreSQL's signed bigint key space.
+func (d templateDigest) lockKey() int64 <span class="cov8" title="1">{
+        return int64(binary.BigEndian.Uint64(d[:8])) //nolint:gosec // Preserve the digest bits in the signed key space.
+}</span>
+
+// templateFingerprint includes exact file contents, configuration identity and the requested migration boundary.
+func (d *testDB) templateFingerprint(
+        key string, files []templateMigration, version int64, encodeTarget bool,
+) templateDigest <span class="cov8" title="1">{
+        h := sha256.New()
+        writeFingerprintField(h, []byte(d.driver))
+        writeFingerprintField(h, []byte(d.connectDatabase))
+        writeFingerprintField(h, []byte(key))
+        if encodeTarget &amp;&amp; version &gt; 0 </span><span class="cov8" title="1">{
+                writeFingerprintField(h, []byte(strconv.FormatInt(version, 10)))
+        }</span> else<span class="cov8" title="1"> {
+                writeFingerprintField(h, nil)
+        }</span>
+        <span class="cov8" title="1">for _, file := range files </span><span class="cov8" title="1">{
+                if !file.includedThrough(version) </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">writeFingerprintField(h, []byte(file.path))
+                writeFingerprintField(h, file.content)</span>
+        }
+        <span class="cov8" title="1">return templateDigest(h.Sum(nil))</span>
+}
+
+// writeFingerprintField frames variable-length fields so adjacent fields cannot alias.
+func writeFingerprintField(h hash.Hash, data []byte) <span class="cov8" title="1">{
+        var length [binary.MaxVarintLen64]byte
+        n := binary.PutUvarint(length[:], uint64(len(data)))
+        _, _ = h.Write(length[:n])
+        _, _ = h.Write(data)
+}</span>
+</pre>
+		
+		<pre class="file" id="file13" style="display: none">package testdock
+
+import (
+        "cmp"
+        "context"
+        "crypto/sha256"
+        "database/sql"
+        "fmt"
+        "path/filepath"
+        "slices"
+        "testing"
+
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+// PostgresVersionedTemplates describes a cascade of PostgreSQL snapshots at migration boundaries.
+// Different migration factories on the same files must use distinct template keys.
+type PostgresVersionedTemplates struct {
+        dsn            string                          // unresolved server connection string
+        migrationsDir  string                          // directory whose version prefixes define each snapshot
+        migrateFactory MigrateFactory                  // factory that applies pending migrations through UpTo
+        config         postgresVersionedTemplateConfig // immutable preparation and identity options
+}
+
+// NewPostgresVersionedTemplates describes incremental templates without opening any connections.
+// The migrateFactory must supply a VersionedMigrator that respects the copied migration history.
+func NewPostgresVersionedTemplates(
+        dsn, migrationsDir string, migrateFactory MigrateFactory, options ...PostgresVersionedTemplateOption,
+) *PostgresVersionedTemplates <span class="cov8" title="1">{
+        var config postgresVersionedTemplateConfig
+        for _, option := range options </span><span class="cov8" title="1">{
+                option(&amp;config)
+        }</span>
+        <span class="cov8" title="1">return &amp;PostgresVersionedTemplates{
+                dsn: dsn, migrationsDir: migrationsDir, migrateFactory: migrateFactory, config: config,
+        }</span>
+}
+
+// GetPgxPool creates an isolated clone at version and drops it when tb completes.
+func (t *PostgresVersionedTemplates) GetPgxPool(tb testing.TB, version int64) (*pgxpool.Pool, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+        if err := validateMigrationVersion(version); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot configure versioned postgres template: %v", err)
+        }</span>
+        <span class="cov8" title="1">if t.migrationsDir == "" || t.migrateFactory == nil </span><span class="cov0" title="0">{
+                tb.Fatal("versioned postgres templates require a migrations directory and migration factory")
+        }</span>
+        <span class="cov8" title="1">directory, err := filepath.Abs(t.migrationsDir)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot resolve postgres migrations directory: %v", err)
+        }</span>
+        <span class="cov8" title="1">migrations := WithMigrationsToVersion(directory, t.migrateFactory, version)
+        options := append(slices.Clone(t.config.databaseOptions), migrations)
+        db := resolveReusablePostgres(tb, t.dsn, options)
+        files, err := db.readTemplateMigrations()
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot read versioned postgres template migrations: %v", err)
+        }</span>
+        <span class="cov8" title="1">cascade := versionedTemplateBuild{
+                key:     t.config.key,
+                version: version,
+                prefix:  db.templateFingerprint(t.config.key, files, version, false),
+                files:   files,
+        }
+        name := cascade.databaseName()
+        ctx := tb.Context()
+        state := db.concurrencyState()
+        if err = db.prepareInfrastructure(ctx, state); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot prepare versioned postgres template server: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">key := reusableTemplateKey{server: db.templateServerKey(), name: name}
+        scope := templateBuildKey{server: key.server, scope: directory}
+        // The lock key depends on the published name, even if equivalent files live at a different path.
+        lock := templateDigest(sha256.Sum256([]byte(name))).lockKey()
+        if err = db.ensureReusableTemplate(ctx, state, key, scope, lock, nil, &amp;cascade); err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot prepare versioned postgres template: %v", err)
+        }</span>
+        <span class="cov8" title="1">return db.openTemplateClone(ctx, state, name)</span>
+}
+
+// PostgresVersionedTemplateOption configures versioned snapshot preparation.
+type PostgresVersionedTemplateOption func(*postgresVersionedTemplateConfig)
+
+// postgresVersionedTemplateConfig stores template preparation and identity options.
+type postgresVersionedTemplateConfig struct {
+        databaseOptions []Option // database options inherited by snapshots and clones
+        key             string   // identity of migration behavior not captured by the files
+}
+
+// WithVersionedTemplateOptions passes database options to a versioned template descriptor.
+// The constructor's migration directory and factory and the requested version control migration execution.
+func WithVersionedTemplateOptions(options ...Option) PostgresVersionedTemplateOption <span class="cov8" title="1">{
+        options = slices.Clone(options)
+        return func(config *postgresVersionedTemplateConfig) </span><span class="cov8" title="1">{
+                config.databaseOptions = append(config.databaseOptions, options...)
+        }</span>
+}
+
+// WithVersionedTemplateKey assigns a stable identity to the migration factory's behavior.
+// Use a distinct key if a different factory would produce different database state from the same files.
+func WithVersionedTemplateKey(key string) PostgresVersionedTemplateOption <span class="cov8" title="1">{
+        return func(config *postgresVersionedTemplateConfig) </span><span class="cov8" title="1">{ config.key = key }</span>
+}
+
+// builtTemplateVersion records the file prefix inherited by a published template.
+type builtTemplateVersion struct {
+        version int64          // numeric migration boundary
+        prefix  templateDigest // fingerprint of files and configuration through that boundary
+}
+
+// versionedTemplateBuild identifies the current target and its candidate migration prefixes.
+type versionedTemplateBuild struct {
+        key     string              // caller-provided migration identity
+        version int64               // current target version
+        prefix  templateDigest      // fingerprint for the current target
+        files   []templateMigration // snapshot of files through the target version
+}
+
+// databaseName derives a PostgreSQL identifier from the prefix and migration version.
+func (b *versionedTemplateBuild) databaseName() string <span class="cov8" title="1">{
+        const versionPrefixLength = 12
+        return fmt.Sprintf("td_tpl_%s_v%d", b.prefix.short(versionPrefixLength), b.version)
+}</span>
+
+// record registers an existing or newly published version as a source for later builds.
+func (b *versionedTemplateBuild) record(state *templateBuildState, name string) <span class="cov8" title="1">{
+        if state.versions == nil </span><span class="cov8" title="1">{
+                state.versions = make(map[string]builtTemplateVersion)
+        }</span>
+        <span class="cov8" title="1">state.versions[name] = builtTemplateVersion{version: b.version, prefix: b.prefix}</span>
+}
+
+// previousTemplate selects the highest published version whose entire prefix still matches.
+func (b *versionedTemplateBuild) previousTemplate(
+        ctx context.Context, conn *sql.Conn, db *testDB, state *templateBuildState,
+) (string, error) <span class="cov8" title="1">{
+        names := make([]string, 0, len(state.versions))
+        for name, candidate := range state.versions </span><span class="cov8" title="1">{
+                if candidate.version &lt; b.version </span><span class="cov8" title="1">{
+                        names = append(names, name)
+                }</span>
+        }
+        <span class="cov8" title="1">slices.SortFunc(names, func(a, c string) int </span><span class="cov8" title="1">{
+                return cmp.Compare(state.versions[c].version, state.versions[a].version)
+        }</span>)
+        <span class="cov8" title="1">for _, name := range names </span><span class="cov8" title="1">{
+                candidate := state.versions[name]
+                if candidate.prefix != db.templateFingerprint(b.key, b.files, candidate.version, false) </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">exists, err := postgresDatabaseExists(ctx, conn, name)
+                if err != nil </span><span class="cov0" title="0">{
+                        return "", err
+                }</span>
+                <span class="cov8" title="1">if exists </span><span class="cov8" title="1">{
+                        return name, nil
+                }</span>
+                <span class="cov0" title="0">delete(state.versions, name)</span>
+        }
+        <span class="cov8" title="1">return "", nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file14" style="display: none">package testdock
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "testing"
+
+        "github.com/golang-migrate/migrate/v4"
+        "github.com/n-r-w/ctxlog"
+)
+
+// RollbackMigrations rolls back every applied migration in an existing temporary database.
+// The helper fails tb on invalid input or migration errors. Built-in migrators close
+// their resources before returning and preserve both migration and close errors.
+// Custom factories must return a migrator that implements RollbackMigrator.
+func RollbackMigrations(tb testing.TB, dsn, migrationsDir string, migrateFactory MigrateFactory) <span class="cov8" title="1">{
+        tb.Helper()
+
+        logger := ctxlog.Must(ctxlog.WithTesting(tb))
+        err := runMigrations(tb.Context(), tb, dsn, migrationsDir, migrateFactory, logger, migrationRunConfig{
+                retryTimeout:       DefaultRetryTimeout,
+                totalRetryDuration: DefaultTotalRetryDuration,
+                targetVersion:      0,
+                hasTargetVersion:   false,
+                rollback:           true,
+        })
+        if err != nil </span><span class="cov8" title="1">{
+                tb.Fatalf("cannot roll back migrations: %v", err)
+        }</span>
+}
+
+// RollbackMigrationsToVersion rolls back migrations newer than the positive target version.
+// The version is the numeric file prefix before "_", including timestamp prefixes.
+// A target at or above the current version leaves the database unchanged.
+// Resource ownership and failure behavior match RollbackMigrations.
+func RollbackMigrationsToVersion(
+        tb testing.TB, dsn, migrationsDir string, migrateFactory MigrateFactory, version int64,
+) <span class="cov8" title="1">{
+        tb.Helper()
+
+        logger := ctxlog.Must(ctxlog.WithTesting(tb))
+        err := runMigrations(tb.Context(), tb, dsn, migrationsDir, migrateFactory, logger, migrationRunConfig{
+                retryTimeout:       DefaultRetryTimeout,
+                totalRetryDuration: DefaultTotalRetryDuration,
+                targetVersion:      version,
+                hasTargetVersion:   true,
+                rollback:           true,
+        })
+        if err != nil </span><span class="cov8" title="1">{
+                tb.Fatalf("cannot roll back migrations to version: %v", err)
+        }</span>
+}
+
+// migrateDown selects one rollback operation without retrying migration SQL.
+func migrateDown(ctx context.Context, migrator Migrator, config migrationRunConfig) error <span class="cov8" title="1">{
+        rollback, ok := migrator.(RollbackMigrator)
+        if !ok </span><span class="cov8" title="1">{
+                return errors.New("RollbackMigrations and RollbackMigrationsToVersion require " +
+                        "migrator to implement RollbackMigrator")
+        }</span>
+
+        <span class="cov8" title="1">if config.hasTargetVersion </span><span class="cov8" title="1">{
+                if err := rollback.DownTo(ctx, config.targetVersion); err != nil </span><span class="cov8" title="1">{
+                        return fmt.Errorf("down migrations to version: %w", err)
+                }</span>
+                <span class="cov8" title="1">return nil</span>
+        }
+
+        <span class="cov8" title="1">if err := rollback.Down(ctx); err != nil </span><span class="cov8" title="1">{
+                return fmt.Errorf("down migrations: %w", err)
+        }</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+// Down rolls back every Goose migration and closes the per-call provider synchronously.
+func (m *gooseMigrator) Down(ctx context.Context) error <span class="cov8" title="1">{
+        _, err := m.p.DownTo(ctx, 0)
+        return errors.Join(err, m.p.Close())
+}</span>
+
+// DownTo retains Goose migrations at or below the target and preserves close errors.
+func (m *gooseMigrator) DownTo(ctx context.Context, version int64) error <span class="cov8" title="1">{
+        if err := validateMigrationVersion(version); err != nil </span><span class="cov0" title="0">{
+                return errors.Join(err, m.p.Close())
+        }</span>
+
+        <span class="cov8" title="1">_, err := m.p.DownTo(ctx, version)
+        return errors.Join(err, m.p.Close())</span>
+}
+
+// Down rolls back every golang-migrate migration and closes both underlying drivers.
+func (m *golangMigrateMigrator) Down(_ context.Context) error <span class="cov8" title="1">{
+        return m.finishRollback(m.m.Down())
+}</span>
+
+// DownTo prevents golang-migrate's bidirectional Migrate operation from applying new migrations.
+func (m *golangMigrateMigrator) DownTo(_ context.Context, version int64) error <span class="cov8" title="1">{
+        target, err := migrationVersionToUint(version)
+        if err != nil </span><span class="cov0" title="0">{
+                return m.finishRollback(err)
+        }</span>
+
+        <span class="cov8" title="1">current, dirty, err := m.m.Version()
+        switch </span>{
+        case err != nil &amp;&amp; !errors.Is(err, migrate.ErrNilVersion):<span class="cov8" title="1">
+                return m.finishRollback(err)</span>
+        case dirty:<span class="cov0" title="0">
+                return m.finishRollback(fmt.Errorf("dirty migration version %d", current))</span>
+        case errors.Is(err, migrate.ErrNilVersion), current &lt;= target:<span class="cov8" title="1">
+                return m.finishRollback(nil)</span>
+        default:<span class="cov8" title="1">
+                return m.finishRollback(m.m.Migrate(target))</span>
+        }
+}
+
+// finishRollback treats an already rolled-back database as success and retains every close failure.
+func (m *golangMigrateMigrator) finishRollback(err error) error <span class="cov8" title="1">{
+        if errors.Is(err, migrate.ErrNoChange) </span><span class="cov8" title="1">{
+                err = nil
+        }</span>
+
+        <span class="cov8" title="1">return m.finishMigration(err)</span>
+}
+</pre>
+		
+		<pre class="file" id="file15" style="display: none">package testdock
+
+import (
+        "context"
+        "database/sql"
+        "fmt"
+        "testing"
+)
+
+// GetSQLConn inits a test database, applies migrations, and returns sql connection to the database.
+// driver: https://go.dev/wiki/SQLDrivers.
+// Do not forget to import corresponding driver package.
+func GetSQLConn(tb testing.TB, driver, dsn string, opt ...Option) (*sql.DB, Informer) <span class="cov8" title="1">{
+        tb.Helper()
+
+        ctx := context.Background()
+        tDB := newTDB(ctx, tb, driver, dsn, opt)
+
+        db, err := tDB.connectSQLDB(ctx, true)
+        if err != nil </span><span class="cov0" title="0">{
+                tb.Fatalf("cannot connect to database: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">tb.Cleanup(func() </span><span class="cov8" title="1">{
+                if closeErr := closeResourceWithTimeout(tDB.closeTimeout, db.Close, func() string </span><span class="cov0" title="0">{
+                        return tDB.closeTimeoutDetails("sql connection", nil)
+                }</span>); closeErr != nil <span class="cov0" title="0">{
+                        tb.Errorf("%v", closeErr)
+                }</span>
+        })
+
+        <span class="cov8" title="1">return db, tDB</span>
+}
+
+// connectSQLDB connects to the database with retries using database/sql.
+// testDatabase: if true, will be connected to the temporary test database.
+func (d *testDB) connectSQLDB(ctx context.Context, testDatabase bool) (*sql.DB, error) <span class="cov8" title="1">{
+        var dbURL *dbURL
+        if testDatabase </span><span class="cov8" title="1">{
+                dbURL = d.url.replaceDatabase(d.databaseName)
+        }</span> else<span class="cov8" title="1"> {
+                dbURL = d.url.replaceDatabase(d.connectDatabase)
+        }</span>
+
+        <span class="cov8" title="1">d.logger.Info(ctx, "connecting to test database", "url", dbURL.string(true))
+
+        dsn := dbURL.string(false)
+        var db *sql.DB
+        err := d.retryConnect(ctx, dsn, func() (err error) </span><span class="cov8" title="1">{
+                db, err = sql.Open(d.driver, dsn)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov8" title="1">if err = db.PingContext(ctx); err != nil </span><span class="cov8" title="1">{
+                        _ = db.Close()
+                        return err
+                }</span>
+                <span class="cov8" title="1">return nil</span>
+        })
+        <span class="cov8" title="1">if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("connect url (%s): %w", dbURL.string(true), err)
+        }</span>
+
+        <span class="cov8" title="1">return db, nil</span>
+}
+
+// createSQLDatabase creates an empty database or copies a prepared PostgreSQL source.
+func (d *testDB) createSQLDatabase(ctx context.Context) error <span class="cov8" title="1">{
+        d.logger.Info(ctx, "creating new test sql database", "dsn", d.dsnNoPass, "database", d.databaseName)
+
+        db, err := d.connectSQLDB(ctx, false)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">defer db.Close() //nolint:errcheck // Close only releases setup connection; keep ExecContext result.
+
+        if err = d.executeCreateDatabase(ctx, db.ExecContext); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">d.logger.Info(ctx, "new test sql database created", "dsn", d.dsnNoPass, "database", d.databaseName)
+        return nil</span>
+}
+
+// executeCreateDatabase executes generated database DDL on an admin pool or pinned connection.
+func (d *testDB) executeCreateDatabase(
+        ctx context.Context, exec func(context.Context, string, ...any) (sql.Result, error),
+) error <span class="cov8" title="1">{
+        // A template clone inherits the prepared schema and data without rerunning migrations.
+        createDatabaseQuery := fmt.Sprintf("CREATE DATABASE %s", d.databaseName)
+        if d.databaseTemplate != "" </span><span class="cov8" title="1">{
+                createDatabaseQuery += fmt.Sprintf(" TEMPLATE %s", d.databaseTemplate)
+        }</span>
+
+        <span class="cov8" title="1">create := func() error </span><span class="cov8" title="1">{
+                _, execErr := exec(ctx, createDatabaseQuery)
+                return execErr
+        }</span>
+        <span class="cov8" title="1">var err error
+        switch </span>{
+        case d.databaseTemplate != "":<span class="cov8" title="1">
+                err = retryPostgresOperation(ctx, d.logger, d.retryTimeout, d.totalRetryDuration,
+                        "clone database", create, postgresObjectInUseSQLState)</span>
+        case d.driver == pgxDriverName || d.driver == postgresDriverName:<span class="cov8" title="1">
+                err = retryPostgresOperation(ctx, d.logger, d.retryTimeout, d.totalRetryDuration, "create database", create)</span>
+        default:<span class="cov8" title="1">
+                err = create()</span>
+        }
+        <span class="cov8" title="1">if err != nil </span><span class="cov8" title="1">{
+                return fmt.Errorf("create db: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file16" style="display: none">package testdock
+
+import (
+        "errors"
+        "fmt"
+        "maps"
+        "net/url"
+        "slices"
+        "strconv"
+        "strings"
+)
+
+// dbURL represents a parsed database connection string.
+// Supported connection string format:
+// [protocol://]user:password@[transport(]host:port[)][/database][?option1=a&amp;option2=b]
+//
+// Required fields: user, password, host, port
+// Optional fields: protocol, transport, database and options.
+type dbURL struct {
+        Protocol  string
+        Transport string
+        User      string
+        Password  string
+        Host      string
+        Port      int
+        Database  string
+        Options   map[string]string // option1=a&amp;option2=b -&gt; {"option1": "a", "option2": "b"}
+}
+
+// parseURL parses a connection string into a URL.
+func parseURL(connStr string) (*dbURL, error) <span class="cov8" title="1">{
+        if connStr == "" </span><span class="cov8" title="1">{
+                return nil, errors.New("connection string cannot be empty")
+        }</span>
+
+        <span class="cov8" title="1">u := &amp;dbURL{
+                Protocol:  "",
+                Transport: "",
+                User:      "",
+                Password:  "",
+                Host:      "",
+                Port:      0,
+                Database:  "",
+                Options:   make(map[string]string),
+        }
+
+        const splitCount = 2
+
+        var rest string
+
+        // Split protocol and the rest
+        parts := strings.SplitN(connStr, "://", splitCount)
+        if len(parts) == splitCount </span><span class="cov8" title="1">{
+                // Parse protocol
+                u.Protocol = parts[0]
+                if u.Protocol == "" </span><span class="cov8" title="1">{
+                        return nil, errors.New("invalid connection string format: '://' exists, but no protocol")
+                }</span>
+
+                <span class="cov8" title="1">rest = parts[1]</span>
+        } else<span class="cov8" title="1"> {
+                rest = connStr
+        }</span>
+
+        // Find the last @ to properly handle @ in passwords
+        <span class="cov8" title="1">atIndex := strings.LastIndex(rest, "@")
+        if atIndex &gt;= 0 </span><span class="cov8" title="1">{
+                credentials := rest[:atIndex]
+                rest = rest[atIndex+1:]
+
+                // Parse credentials
+                credParts := strings.SplitN(credentials, ":", splitCount)
+                if len(credParts) != splitCount </span><span class="cov8" title="1">{
+                        return nil, errors.New("invalid connection string format: missing password")
+                }</span>
+                <span class="cov8" title="1">u.User = credParts[0]
+                if u.User == "" </span><span class="cov8" title="1">{
+                        return nil, errors.New("user is required")
+                }</span>
+                <span class="cov8" title="1">u.Password = credParts[1]
+                if u.Password == "" </span><span class="cov8" title="1">{
+                        return nil, errors.New("password is required")
+                }</span>
+        }
+
+        // Split query parameters if they exist
+        <span class="cov8" title="1">hostAndQuery := strings.SplitN(rest, "?", splitCount)
+        rest = hostAndQuery[0]
+
+        // Parse query parameters if they exist
+        if len(hostAndQuery) &gt; 1 </span><span class="cov8" title="1">{
+                queryStr := hostAndQuery[1]
+                for param := range strings.SplitSeq(queryStr, "&amp;") </span><span class="cov8" title="1">{
+                        kv := strings.SplitN(param, "=", splitCount)
+                        if len(kv) == splitCount </span><span class="cov8" title="1">{
+                                u.Options[kv[0]] = kv[1]
+                        }</span>
+                }
+        }
+
+        // Parse database if exists
+        <span class="cov8" title="1">hostAndDB := strings.SplitN(rest, "/", splitCount)
+        rest = hostAndDB[0]
+        if len(hostAndDB) &gt; 1 </span><span class="cov8" title="1">{
+                u.Database = hostAndDB[1]
+        }</span>
+
+        // Check if transport is specified
+        <span class="cov8" title="1">if strings.Contains(rest, "(") &amp;&amp; strings.HasSuffix(rest, ")") </span><span class="cov8" title="1">{
+                transportParts := strings.SplitN(rest, "(", splitCount)
+                if len(transportParts) != splitCount </span><span class="cov0" title="0">{
+                        return nil, errors.New("invalid connection string format: malformed transport")
+                }</span>
+                <span class="cov8" title="1">u.Transport = transportParts[0]
+                rest = strings.TrimSuffix(transportParts[1], ")")</span>
+        }
+
+        <span class="cov8" title="1">if rest == "" </span><span class="cov8" title="1">{
+                return nil, errors.New("host is required")
+        }</span>
+
+        // Parse host and port
+        <span class="cov8" title="1">hostAndPort := strings.SplitN(rest, ":", splitCount)
+        if len(hostAndPort) != splitCount </span><span class="cov0" title="0">{
+                return nil, errors.New("invalid connection string format: missing port")
+        }</span>
+        <span class="cov8" title="1">u.Host = hostAndPort[0]
+        if u.Host == "" </span><span class="cov0" title="0">{
+                return nil, errors.New("host is required")
+        }</span>
+
+        <span class="cov8" title="1">if hostAndPort[1] == "" </span><span class="cov8" title="1">{
+                return nil, errors.New("port is required")
+        }</span>
+        <span class="cov8" title="1">p, err := strconv.Atoi(hostAndPort[1])
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("parse port: %w", err)
+        }</span>
+        <span class="cov8" title="1">if p &lt;= 0 </span><span class="cov0" title="0">{
+                return nil, errors.New("port must be positive")
+        }</span>
+        <span class="cov8" title="1">u.Port = p
+
+        return u, nil</span>
+}
+
+// string returns the connection string, optionally masking userinfo and query passwords.
+func (u *dbURL) string(hidePassword bool) string <span class="cov8" title="1">{
+        if u == nil </span><span class="cov8" title="1">{
+                return ""
+        }</span>
+
+        <span class="cov8" title="1">var b strings.Builder
+        writeString := func(s string) </span><span class="cov8" title="1">{
+                _, _ = b.WriteString(s)
+        }</span>
+
+        // Write protocol
+        <span class="cov8" title="1">if u.Protocol != "" </span><span class="cov8" title="1">{
+                writeString(u.Protocol)
+                writeString("://")
+        }</span>
+
+        <span class="cov8" title="1">if u.User != "" </span><span class="cov8" title="1">{
+                // Write credentials
+                writeString(u.User)
+                writeString(":")
+                if hidePassword </span><span class="cov8" title="1">{
+                        writeString("*****")
+                }</span> else<span class="cov8" title="1"> {
+                        writeString(u.Password)
+                }</span>
+                <span class="cov8" title="1">writeString("@")</span>
+        }
+
+        // Write transport, host and port
+        <span class="cov8" title="1">if u.Transport != "" </span><span class="cov8" title="1">{
+                writeString(u.Transport)
+                writeString("(")
+        }</span>
+        <span class="cov8" title="1">writeString(u.Host)
+        if u.Port != 0 </span><span class="cov8" title="1">{
+                writeString(":")
+                writeString(strconv.Itoa(u.Port))
+        }</span>
+        <span class="cov8" title="1">if u.Transport != "" </span><span class="cov8" title="1">{
+                writeString(")")
+        }</span>
+
+        // Write database if exists
+        <span class="cov8" title="1">if u.Database != "" </span><span class="cov8" title="1">{
+                writeString("/")
+                writeString(u.Database)
+        }</span>
+
+        // Write options if exist
+        <span class="cov8" title="1">if len(u.Options) &gt; 0 </span><span class="cov8" title="1">{
+                writeString("?")
+
+                // Sort keys for deterministic output
+                keys := make([]string, 0, len(u.Options))
+                for k := range u.Options </span><span class="cov8" title="1">{
+                        keys = append(keys, k)
+                }</span>
+                <span class="cov8" title="1">slices.Sort(keys)
+
+                for i, k := range keys </span><span class="cov8" title="1">{
+                        if i &gt; 0 </span><span class="cov8" title="1">{
+                                writeString("&amp;")
+                        }</span>
+                        <span class="cov8" title="1">writeString(k)
+                        writeString("=")
+                        value := u.Options[k]
+                        if hidePassword </span><span class="cov8" title="1">{
+                                if isPasswordOption(k) </span><span class="cov8" title="1">{
+                                        value = "*****"
+                                }</span>
+                        }
+                        <span class="cov8" title="1">writeString(value)</span>
+                }
+        }
+
+        <span class="cov8" title="1">return b.String()</span>
+}
+
+// isPasswordOption recognizes PostgreSQL login and private-key password options.
+func isPasswordOption(option string) bool <span class="cov8" title="1">{
+        key, err := url.QueryUnescape(option)
+        return err == nil &amp;&amp; (strings.EqualFold(key, "password") || strings.EqualFold(key, "sslpassword"))
+}</span>
+
+// passwordValues lists known credentials that may appear outside a rendered DSN in close diagnostics.
+func (u *dbURL) passwordValues() []string <span class="cov8" title="1">{
+        values := []string{u.Password}
+        for key, value := range u.Options </span><span class="cov8" title="1">{
+                if !isPasswordOption(key) </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">values = append(values, value)
+                if decoded, err := url.QueryUnescape(value); err == nil &amp;&amp; decoded != value </span><span class="cov0" title="0">{
+                        values = append(values, decoded)
+                }</span>
+        }
+        <span class="cov8" title="1">return values</span>
+}
+
+// redactDSN hides credentials in DSNs shown in diagnostics.
+func redactDSN(dsn string) string <span class="cov8" title="1">{
+        u, err := parseURL(dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                return "[invalid DSN]"
+        }</span>
+        <span class="cov8" title="1">return u.string(true)</span>
+}
+
+// dsnError masks a DSN in an underlying error without discarding its type.
+type dsnError struct {
+        message string // redacted error message
+        cause   error  // original error for errors.Is and errors.As
+}
+
+// Error returns the redacted error message.
+func (e dsnError) Error() string <span class="cov8" title="1">{ return e.message }</span>
+
+// Unwrap returns the original error for programmatic inspection.
+func (e dsnError) Unwrap() error <span class="cov8" title="1">{ return e.cause }</span>
+
+// redactDSNError masks an echoed connection string while preserving the original cause.
+func redactDSNError(dsn string, err error) error <span class="cov8" title="1">{
+        if err == nil || dsn == "" || !strings.Contains(err.Error(), dsn) </span><span class="cov8" title="1">{
+                return err
+        }</span>
+        <span class="cov8" title="1">return dsnError{message: strings.ReplaceAll(err.Error(), dsn, redactDSN(dsn)), cause: err}</span>
+}
+
+// clone returns a copy of the URL.
+func (u *dbURL) clone() *dbURL <span class="cov8" title="1">{
+        if u == nil </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">clone := &amp;dbURL{
+                Protocol:  u.Protocol,
+                Transport: u.Transport,
+                User:      u.User,
+                Password:  u.Password,
+                Host:      u.Host,
+                Port:      u.Port,
+                Database:  u.Database,
+                Options:   make(map[string]string, len(u.Options)),
+        }
+
+        // Deep copy the options map
+        maps.Copy(clone.Options, u.Options)
+
+        return clone</span>
+}
+
+// replaceDatabase replaces the database name in the URL.
+func (u *dbURL) replaceDatabase(newDBName string) *dbURL <span class="cov8" title="1">{
+        clone := u.clone()
+        clone.Database = newDBName
+        return clone
+}</span>
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
